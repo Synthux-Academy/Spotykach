@@ -86,33 +86,6 @@ void Buffer::clear()
     _state = State::idle;
 };
 
-void Buffer::read_linear(const Phasor& frame, float& out0, float& out1) 
-{
-    if (_size == 0) {
-        out0 = out1 = 0.f;
-        return;
-    }
-
-    // Wrap integer part into [0, size)
-    const auto size = static_cast<int32_t>(_size);
-    auto int_fr = frame.integral() % size;
-    if (int_fr < 0) int_fr += size;
-
-    auto next_fr = int_fr + 1;
-    if (next_fr == size) next_fr = 0;
-
-    // Fractional part has constant precision regardless of the frame position
-    auto frac_fr = frame.fraction();
-
-    auto a = _buffer[int_fr];
-    auto n = _buffer[next_fr];
-
-    out0 = a.l + frac_fr * (n.l - a.l);
-    out1 = a.r + frac_fr * (n.r - a.r);
-
-    _read_head = next_fr;
-};
-
 void Buffer::write(const float in0, const float in1) 
 {
     auto fade = 1.f;

@@ -149,6 +149,8 @@ private:
 
     void _resolve_in_out_mix();
 
+    void _process_in(const float in0, const float in1);
+
     void _quantize_loop(const float);
     
     void _resolve_playhead();

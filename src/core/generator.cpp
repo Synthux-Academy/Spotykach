@@ -1,6 +1,7 @@
 #include "generator.h"
 #include "config.h"
 #include "expose.h"
+#include "profile.h"
 
 using namespace spotykach;
 
@@ -305,12 +306,11 @@ void Generator::trigger(const uint8_t vox_idx, const Event* event)
     _trig_speed_mod_mult = 1.f;
   }
   _increment = _target_increment;
-  v.set_playhead_increment(_increment * _trig_speed_mod_mult);
   if (_speed_mode == SpeedMode::Tape) {
     v.set_envelope_increment(_increment);
   }
   
-  v.trigger();
+  v.trigger(_increment * _trig_speed_mod_mult);
   _is_triggered = true;
 };
 void Generator::stop(uint8_t vox_idx) 
@@ -349,7 +349,9 @@ void Generator::process(float& out0, float& out1)
 
     _is_active.set(v.idx(), v.is_playing());
     if (v.is_playing()) {
+      PROF_BEGIN(vox);
       v.process(s_out0, s_out1);
+      PROF_END(vox);
       if (!v.is_playing()) {
         _is_active.reset(v.idx());
         _on_vox_stop(v.idx());

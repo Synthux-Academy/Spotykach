@@ -10,7 +10,10 @@ namespace spotykach {
 
 enum class DispatcherMode: uint8_t {
     Mono,
-    Poly
+    Poly,
+    /* Only voice 0. A retrigger releases it and takes it back: the voice
+       fades out and restarts, so one voice's grains play at a time. */
+    Single
 };
 
 template<uint8_t max_vox_count>
@@ -93,6 +96,13 @@ private:
         uint8_t i;
 
         if (hold) release_holding();
+
+        if (_mode == DispatcherMode::Single) {
+            vox.index = 0;
+            vox.retrigger = true;
+            if (hold) _holding_index = 0;
+            return vox;
+        }
 
         // Find free voice enumerating in the queue order
         for (i = 0; i < max_vox_count; i++) {

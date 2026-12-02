@@ -67,6 +67,33 @@ static constexpr size_t kWindowSlope = 960; //20ms @ 48K 1x
 static constexpr size_t kMinimumWindowSize = 2 * kWindowSlope; //40ms @ 48k 1x
 static constexpr size_t kDefaultWindowSize = 2880; //60ms @ 48k 1x
 
+// Grains (windows) one voice plays at most in Spread mode (Drift). A window
+// spawns every ~5% of its size + 96 samples, so ~12 (shortest windows) to ~18
+// (longest) overlap when nothing limits them. The governor (governor.h) thins
+// them when the CPU can't keep up. Was 6.
+#ifndef SPREAD_MAX_WINDOWS
+#define SPREAD_MAX_WINDOWS 16
+#endif
+static constexpr uint8_t kSpreadMaxWindows = SPREAD_MAX_WINDOWS;
+
+// Grains at random positions add up roughly as the square root of their
+// number. Spread mode scaled its 6 grains by 0.5; past 6 the gain follows the
+// number of active grains, smoothed (Vox::process), to keep that level.
+constexpr float sqrt_newton(const float x, const float guess = 1.f, const int n = 0) {
+    return n == 24 ? guess : sqrt_newton(x, .5f * (guess + x / guess), n + 1);
+}
+constexpr float spread_gain(const int grains) {
+    return grains <= 6 ? .5f : .5f * sqrt_newton(6.f / grains);
+}
+static constexpr float kSpreadGainSmooth = 0.002083333f; // ~10ms @ 48K
+struct SpreadGains {
+    float v[kSpreadMaxWindows + 1];
+    constexpr SpreadGains(): v {} {
+        for (int i = 0; i <= kSpreadMaxWindows; i++) v[i] = spread_gain(i);
+    }
+};
+static constexpr SpreadGains kSpreadGains {};
+
 // Slice ........................................
 static constexpr size_t kSliceSlope = 192; //4ms
 static constexpr size_t kSliceMinSize = 2 * kSliceSlope + 960; //+20ms sustain @ 48K 1x

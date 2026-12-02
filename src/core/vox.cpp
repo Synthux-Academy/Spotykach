@@ -1,5 +1,6 @@
 #include "vox.h"
 #include "expose.h"
+#include "profile.h"
 
 using namespace spotykach;
 
@@ -9,8 +10,11 @@ Vox::Vox():
     _interval_count     { 0 },
     _window_size        { kDefaultWindowSize },
     _att                { 1.f },
+    _spread_gain        { .5f },
+    _slope_att          { 0.f },
     _playhead_shift     { 0.f },
     _playhead_increment { 1.f },
+    _pending_increment  { 1.f },
     _envelope_increment { 1.f },
     _start              { 0.f },
     _size               { kSliceMinSize },
@@ -24,6 +28,8 @@ Vox::Vox():
     _state              { State::idle },
     _max_win_count      { 2 },
     _win_count          { 0 },
+    _win_slots          { 0 },
+    _shed_epoch         { 0 },
     _is_reverse         { false },
     _is_pending         { false },
     _is_suspended       { false }
@@ -55,18 +61,22 @@ void Vox::set_mode(const Mode mode)
     }
 }
 
-void Vox::trigger() {
-    _win_count = 0;
+void Vox::trigger(const float increment) {
     if (_state == State::idle) {
+        _win_count = 0;
+        set_playhead_increment(increment);
         _do_trigger();
     }
     else {
+        // The fading grains keep their speed, the new one applies on restart
+        _pending_increment = std::clamp(increment, 0.f, 8.f);
         _is_pending = true;
         _decay();
     }
 }
 
 void Vox::stop() {
+    _is_pending = false; // a stop cancels the restart of a retrigger
     switch (_state) {
         case State::idle:
         case State::decay: return;
@@ -83,13 +93,14 @@ void Vox::_decay() {
 void Vox::process(float& out0, float& out1) {
     out0 = 0.f;
     out1 = 0.f;
-    _att = bleeptools::Hann::win().point(_slope_counter * kSlopeKof);
+    _att = _slope_att;
     switch (_state) {
     case State::idle: return;
     case State::attack:
         if (++_slope_counter == kSliceSlope - 1) {
             _state = State::sustain;
         }
+        _update_slope_att();
         break;
 
     case State::decay:
@@ -97,27 +108,39 @@ void Vox::process(float& out0, float& out1) {
         _stop();
         return;
         }
+        _update_slope_att();
         break;
 
     case State::sustain:
-        for (auto& w: _wins) {
-            _check_window(w);
+        if (_mode == Mode::Spread) {
+            _check_windows_spread();
+        }
+        else {
+            for (uint8_t i = 0; i < _win_slots; i++) {
+                _check_window(_wins[i]);
+            }
         }
         break;
     }
 
-    if (_mode == Mode::Spread) {
+    // No new grains while the voice fades out
+    if (_mode == Mode::Spread && _state != State::decay) {
         _seed();
     }
 
     auto w_out0 = 0.f;
     auto w_out1 = 0.f;
+    uint8_t active = 0;
     if (_playhead_increment > 0) {
-        for (auto& w: _wins) {
+        for (uint8_t i = 0; i < _win_slots; i++) {
+            auto& w = _wins[i];
             if (!w.is_active()) continue;
             w_out0 = 0.f;
             w_out1 = 0.f;
+            PROF_BEGIN(window);
             w.process(_buffer, w_out0, w_out1);
+            PROF_END(window);
+            active ++;
             out0 += w_out0;
             out1 += w_out1;
         }
@@ -125,10 +148,36 @@ void Vox::process(float& out0, float& out1) {
             _att *= _env.process(_mode == Mode::Linear ? _envelope_increment : 1.f);
             _iterator ++;
         }
-        if (_mode == Mode::Spread) _att *= 0.5f;
+        if (_mode == Mode::Spread) {
+            _spread_gain += (kSpreadGains.v[active] - _spread_gain) * kSpreadGainSmooth;
+            _att *= _spread_gain;
+        }
         out0 *= _att;
         out1 *= _att;
-    }   
+    }
+
+    while (_win_slots > 0 && !_wins[_win_slots - 1].is_active()) _win_slots --;
+}
+
+// Spread mode's _check_window for all windows in one pass. The decay test
+// depends only on the voice, so it runs once, if any window is active.
+void Vox::_check_windows_spread()
+{
+    if (_shed_epoch != governor.shed_epoch()) {
+        _shed_epoch = governor.shed_epoch();
+        _shed_oldest();
+    }
+
+    auto any_active = false;
+    for (uint8_t i = 0; i < _win_slots; i++) {
+        auto& w = _wins[i];
+        if (!w.is_active()) continue;
+        any_active = true;
+        if (w.is_done() && _win_count > 0) _win_count --;
+    }
+    if (any_active && !_is_suspended && static_cast<float>(_iterator) >= _decay_start) {
+        _decay();
+    }
 }
 
 void Vox::_check_window(Window& w)
@@ -157,9 +206,25 @@ void Vox::_check_window(Window& w)
     }
 }
 
+// Governor emergency: fade out the oldest steady grain, never the last one.
+// Fading it ends it within kWindowSlope; _check_windows_spread counts it done
+// in the same pass.
+void Vox::_shed_oldest()
+{
+    if (_win_count <= 1) return;
+    Window* oldest = nullptr;
+    for (uint8_t i = 0; i < _win_slots; i++) {
+        auto& w = _wins[i];
+        if (w.is_steady() && (!oldest || w.age() > oldest->age())) oldest = &w;
+    }
+    if (oldest) oldest->fade_out();
+}
+
 void Vox::_seed()
 {
-    if (is_playing() && _win_count < _max_win_count && _interval_count >= _next_inetrval) {
+    // Under load the governor holds new grains back, unless the voice has none.
+    if (is_playing() && _win_count < _max_win_count && _interval_count >= _next_inetrval
+        && (governor.allows_new() || _win_count == 0)) {
         _activate(Phasor());
         _next_inetrval = static_cast<size_t>(_window_size * _rnd() * .1f + 96);
         _interval_count = 0;
@@ -171,8 +236,10 @@ void Vox::_seed()
 
 void Vox::_activate(Phasor playhead, const bool is_first) 
 {
-    for (auto& w: _wins) {
+    for (uint8_t i = 0; i < _wins.size(); i++) {
+        auto& w = _wins[i];
         if (!w.is_active()) {
+            if (i >= _win_slots) _win_slots = i + 1;
             w.set_is_first(is_first);
 
             // Upon start the first window starts with zero...
@@ -225,6 +292,11 @@ float Vox::envelope() const
 void Vox::set_playhead_increment(const float value) 
 { 
     auto increment = std::clamp(value, 0.f, 8.f); // 8 = 2^36/12
+    if (_is_pending) {
+        // Fading out before a restart: the speed is for the restart
+        _pending_increment = increment;
+        return;
+    }
     for (auto& w: _wins) w.set_increment(increment);
     _playhead_increment = increment; 
     _set_decay_start();
@@ -281,6 +353,9 @@ void Vox::_do_trigger()
 {
     _iterator = 0;
     _slope_counter = 0;
+    _update_slope_att();
+    _spread_gain = .5f;
+    _shed_epoch = governor.shed_epoch();
     _activate(Phasor(), true);
     _env.trigger();
     _state = State::attack;
@@ -299,10 +374,12 @@ void Vox::_stop()
     _env.reset();
     _xfade.SetStage(.5f);
     for (auto& w: _wins) w.deactivate();
+    _win_slots = 0;
     _win_count = 0;
     _interval_count = 0;
     if (_is_pending) {
-        _do_trigger();
         _is_pending = false;
+        set_playhead_increment(_pending_increment);
+        _do_trigger();
     }
 }
