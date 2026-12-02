@@ -3,6 +3,8 @@
 #include <functional>
 
 #include "expose.h"
+#include "profile.h"
+#include "governor.h"
 
 using namespace spotykach;
 
@@ -59,6 +61,8 @@ void Deck::init(const Params p)
 
     auto on_event_off = std::bind(&Deck::_on_dispatcher_event_off, this, _1);
     _dispatcher.set_on_event_off(on_event_off);
+
+    _dispatcher.set_is_sounding([this](const uint8_t idx) { return _generator.is_playing_at(idx); });
 };
 
 // Commands /////////////////////////////////////
@@ -148,7 +152,9 @@ void Deck::_set_mode(const Mode new_mode)
             break;
         
         case Mode::Drift:
-            _dispatcher.set_mode(DispatcherMode::Mono);
+            /* One voice: a retrigger fades it out and restarts it, so the
+               grain budget covers one voice, not the 2-3 of a crossfade. */
+            _dispatcher.set_mode(DispatcherMode::Single);
             g.set_mode(Vox::Mode::Spread);
             g.set_speed_mode(SpeedMode::Tape);
             g.apply_speed();
@@ -281,7 +287,7 @@ void Deck::tick(const bool common_tick, const bool is_key)
         if (_mode == Mode::Slice) {
             hold = Config::dynamic().is_slice_mono(ref) || (_track.is_empty() && common_tick);
         }
-        _dispatcher.event_on(e, hold);
+        _event_on(e, hold);
     }
 }
 
@@ -390,14 +396,24 @@ void Deck::process_out(const float in0, const float in1, float& out0, float& out
 {
     float bus[2] = { 0.f, 0.f};
 
+    PROF_BEGIN(generator);
     _generator.process(bus[0], bus[1]);
+    PROF_END(generator);
 
     _resolve_in_out_mix();
     _inout_mix.Process(in0, in1, bus[0], bus[1], out0, out1);
 
+    PROF_BEGIN(fx);
     _fx.process(out0, out1);
+    PROF_END(fx);
 };
 void Deck::process_in(const float in0, const float in1)
+{
+    PROF_BEGIN(deck_in);
+    _process_in(in0, in1);
+    PROF_END(deck_in);
+}
+void Deck::_process_in(const float in0, const float in1)
 {
     auto src0 = in0;
     auto src1 = in1;
@@ -457,7 +473,7 @@ void Deck::_trigger(const Event* event)
     if (_mode == Mode::Slice && is_mono) {
         _loop_tick_count = 0;
     }   
-    _dispatcher.event_on(event, _mode != Mode::Slice || is_mono);
+    _event_on(event, _mode != Mode::Slice || is_mono);
 };
 void Deck::_clear_sequence() {
     _track.disarm(true);
@@ -478,10 +494,17 @@ void Deck::_on_vox_stop(const uint8_t vox_idx)
         _dispatch();
     }
 };
+void Deck::_event_on(const Event* event, const bool hold)
+{
+    /* Under load, polyphony doesn't grow past the old 3 voices: a new event
+       takes over the oldest sounding voice instead of starting a fourth. */
+    _dispatcher.set_sounding_limit(governor.allows_new() ? Generator::kVoxCount : Generator::kLoadedVoxCount);
+    _dispatcher.event_on(event, hold);
+}
 void Deck::_dispatch()
 {
     auto e = make_event();
-    _dispatcher.event_on(&e, true);
+    _event_on(&e, true);
 }
 void Deck::_on_dispatcher_event_on(const uint8_t vox_idx, const Event* event) 
 {

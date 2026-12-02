@@ -604,15 +604,27 @@ static bool clock_state = false;
 void CoreUI::tick()
 {
     auto&d = _core.driver();
-    auto new_state = false;
-    auto midi_state = _midi.process();
+
+    // With the first deck start - send Start message, with the last stop - Stop message.
+    auto is_playing = _core.deck(Deck::A).is_playing() || _core.deck(Deck::B).is_playing();
+    if (is_playing && !_is_playing) _midi.send_start();
+    else if (!is_playing && _is_playing) _midi.send_stop();
+    _is_playing = is_playing;
+
+    uint8_t pulses = 0;
+    auto midi_clocks = _midi.process();
     switch (d.source()) {
-        case Driver::Source::ts4: new_state = _hw.GetClockInputState(); break;
-        case Driver::Source::midi: new_state = midi_state; break;
-        default: break;
+        case Driver::Source::ts4: {
+            auto new_state = _hw.GetClockInputState();
+            pulses = (new_state && !clock_state) ? 1 : 0;
+            clock_state = new_state;
+            break;
+        }
+        // Every F8 is a pulse, also several in one block.
+        case Driver::Source::midi: pulses = midi_clocks; clock_state = false; break;
+        default: clock_state = false; break;
     }
-    d.tick(new_state && !clock_state);
-    clock_state = new_state;
+    d.tick(pulses);
 }
 void CoreUI::_on_quarter(const bool is_key_quarter) 
 {

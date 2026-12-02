@@ -12,8 +12,13 @@ public:
     CoreMIDI(Hardware&, Core&);
     ~CoreMIDI() = default;
 
-    bool process();
+    // Returns the number of Timing Clock (F8) messages received.
+    uint8_t process();
+
     void send_clock();
+    void send_start();
+    void send_stop();
+    void transmit();
 
     void set_on_note_on(std::function<void(const Deck::Ref, const uint8_t)> on_note_on)
     {

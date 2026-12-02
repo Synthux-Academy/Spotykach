@@ -149,11 +149,14 @@ private:
 
     void _resolve_in_out_mix();
 
+    void _process_in(const float in0, const float in1);
+
     void _quantize_loop(const float);
     
     void _resolve_playhead();
     
     const Event* _internal_event(const bool common_tick, const bool track_tick);
+    void _event_on(const Event*, const bool hold);
     void _dispatch();
     void _on_dispatcher_event_on(const uint8_t slice_idx, const Event* event);
     void _on_dispatcher_event_off(const uint8_t slice_idx);

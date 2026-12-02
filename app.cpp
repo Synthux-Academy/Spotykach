@@ -9,6 +9,8 @@
 #include "core/core.h"
 #include "memory/storage.h"
 #include "transfer/usb.transfer.h"
+#include "core/governor.h"
+#include "core/profile.h"
 #include "expose.h"
 
 // #define METER
@@ -53,6 +55,7 @@ class AppImpl {
     void logDebugInfo();
     #endif
     bool _log_enabled;
+    uint32_t _block_cycles_budget;
 
     Core        _core;
     CoreUI      _ui;
@@ -73,6 +76,7 @@ void T5Callback(void* data)
     if (!impl.is_transfer()) {
         impl.ui().process_gate_in();
         impl.core().prepare();
+        impl.ui().midi().transmit();
     }
     if (leds_update_counter++ == 3) {
         leds_update_counter = 0;
@@ -116,11 +120,26 @@ static void AudioCallback(AudioHandle::InputBuffer  in,
     impl.ProcessAudio(in, out, size);
 };
 
+// The DWT cycle counter measures the audio callback's load for the governor.
+static void EnableCycleCounter()
+{
+    CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+    DWT->LAR = 0xC5ACCE55; // unlock, needed on the Cortex-M7
+    DWT->CYCCNT = 0;
+    DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+}
+
 void AppImpl::Init() 
 {
     auto sample_rate = 48000;
     auto block_size = 96;
     _hw.Init(sample_rate, block_size);
+    // After _hw.Init: it sets the clock to 480 MHz, SystemCoreClock is the 64 MHz reset value before.
+    EnableCycleCounter();
+    _block_cycles_budget = SystemCoreClock / sample_rate * block_size;
+#if PROFILE
+    Profiler::init();
+#endif
     _core.init(sample_rate, block_size);
     _ui.init();
     
@@ -175,7 +194,7 @@ void AppImpl::Loop()
         #endif
         
         #if DEBUG
-        if(_log_timer.HasPassedMs(250))
+        if(_log_timer.HasPassedMs(PROFILE ? 1000 : 250))
         {
             logDebugInfo();
             _log_timer.Restart();
@@ -209,10 +228,25 @@ void AppImpl::ProcessAudio(AudioHandle::InputBuffer  in,
     Meter::cpu().load.OnBlockStart();
     #endif
     
+    const uint32_t block_start = DWT->CYCCNT;
+
+    PROF_BEGIN(ui);
     _hw.ProcessAnalogControls();
     _ui.tick();
     _ui.read_cv();
+    PROF_END(ui);
+
+    PROF_BEGIN(core);
     _core.process(in, out, size);
+    PROF_END(core);
+
+    const uint32_t block_cycles = DWT->CYCCNT - block_start;
+    governor.report(static_cast<float>(block_cycles) / _block_cycles_budget, static_cast<int32_t>(size));
+
+#if PROFILE
+    Profiler::add(ProfSlot::block, block_start);
+    Profiler::count_samples(size);
+#endif
 
     #ifdef METER
     Meter::cpu().load.OnBlockEnd();
@@ -223,6 +257,12 @@ void AppImpl::ProcessAudio(AudioHandle::InputBuffer  in,
 void AppImpl::logDebugInfo()
 {
     Expose::values().print();
+
+    #if PROFILE
+    Profiler::report();
+    auto peak = static_cast<int>(governor.read_reset_peak_load() * 100.f);
+    Log::PrintLine("block peak load %d%%, new grains %s", peak, governor.allows_new() ? "on" : "held");
+    #endif
 
     // float val = hw.GetAnalogControlValue(Hardware::CTRL_PITCH_A);
     // float val = hw.GetControlVoltageValue(Hardware::CV_V_OCT_A);

@@ -18,22 +18,42 @@ void CoreMIDI::send_clock()
     _hw.midi_uart.EnqueueMessage(MidiTxMessage::SystemRealtimeClock());
     _hw.midi_usb.EnqueueMessage(MidiTxMessage::SystemRealtimeClock());
 }
-
-bool CoreMIDI::process()
+void CoreMIDI::send_start()
 {
-    bool has_clock = false;
+    _hw.midi_uart.EnqueueMessage(MidiTxMessage::SystemRealtimeStart());
+    _hw.midi_usb.EnqueueMessage(MidiTxMessage::SystemRealtimeStart());
+}
+void CoreMIDI::send_stop()
+{
+    _hw.midi_uart.EnqueueMessage(MidiTxMessage::SystemRealtimeStop());
+    _hw.midi_usb.EnqueueMessage(MidiTxMessage::SystemRealtimeStop());
+}
+void CoreMIDI::transmit()
+{
+    // Modified libDaisy MIDI handlers require explicit call to transmit
+    // enqueued messages instead of blocking every time a message is sent
+    _hw.midi_uart.TransmitEnqueuedMessages();
+    #ifndef DEBUG
+    _hw.midi_usb.TransmitEnqueuedMessages();
+    #endif
+}
+
+
+uint8_t CoreMIDI::process()
+{
+    uint8_t clocks = 0;
 
     _hw.midi_uart.Listen();
     while(_hw.midi_uart.HasEvents()) {
         auto event = _hw.midi_uart.PopEvent();
-        has_clock = _process_event(event, false) || has_clock;
+        if (_process_event(event, false) && clocks < UINT8_MAX) ++clocks;
     }
 
     #ifndef DEBUG
     _hw.midi_usb.Listen();
     while(_hw.midi_usb.HasEvents()) {
         auto event = _hw.midi_usb.PopEvent();
-        has_clock = _process_event(event, true) || has_clock;
+        if (_process_event(event, true) && clocks < UINT8_MAX) ++clocks;
     }
 
     if (_transfer_reply >= 0) {
@@ -43,15 +63,8 @@ bool CoreMIDI::process()
         _transfer_reply = -1;
     }
     #endif
-
-    // Modified libDaisy MIDI handlers require explicit call to transmit
-    // enqueued messages instead of blocking every time a message is sent
-    _hw.midi_uart.TransmitEnqueuedMessages();
-    #ifndef DEBUG
-    _hw.midi_usb.TransmitEnqueuedMessages();
-    #endif
     
-    return has_clock;
+    return clocks;
 }
 bool CoreMIDI::_process_event(daisy::MidiEvent& event, const bool is_usb)
 {

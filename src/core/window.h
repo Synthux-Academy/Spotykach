@@ -7,7 +7,6 @@
 #include "nocopy.h"
 #include "buffer.h"
 #include "phasor.h"
-#include "xfade.h"
 #include "skip.write.head.h"
 #include "expose.h"
 
@@ -39,7 +38,7 @@ public:
     _is_reverse   { false },
     _is_init      { false }
     {
-      _pan.SetStage(.5f);
+      _set_pan(.5f);
     }
 
     struct Params {
@@ -56,7 +55,8 @@ public:
     void activate(const Params p) 
     {
         _size = p.size;
-        _slope_out_start = _size - kWindowSlope;
+        _end = _size;
+        _slope_out_start = _end - kWindowSlope;
 
         _loop_start = Phasor(p.loop_start);
         _loop_length = Phasor(p.loop_length);
@@ -70,7 +70,8 @@ public:
         _interp = p.interp;
         _position = p.pos;
         
-        _pan.SetStage(p.pan);
+        _set_pan(p.pan);
+        _update_rev_base();
         _is_active = true;
         _is_init = true;
     }
@@ -89,7 +90,7 @@ public:
     void set_reverse(const bool reverse)
     {
       if (reverse != _is_reverse) {
-        auto base = _rev_base();
+        auto base = _rev_base_ph;
         _playhead = base - _playhead;
         _steady_playhead = (base - Phasor(_steady_playhead)).integral();
     
@@ -103,6 +104,22 @@ public:
 
     bool is_done() const {  
       return _iterator == _slope_out_start;  
+    }
+
+    /* Neither fading in nor out. */
+    bool is_steady() const {
+      return _is_active && _iterator >= kWindowSlope && _iterator < _slope_out_start;
+    }
+
+    size_t age() const {
+      return _iterator;
+    }
+
+    /* Starts the fade-out now (governor). Size, which reverse reading is
+       based on, stays; the window ends earlier. Only for a steady window. */
+    void fade_out() {
+      _end = _iterator + kWindowSlope;
+      _slope_out_start = _iterator;
     }
 
     const Phasor& play_head() const 
@@ -128,37 +145,51 @@ public:
     void process(Buffer* buf, float& out0, float& out1) 
     {
         //Reverse playhead if needed
-        auto rev_base = _rev_base();
-        _readhead = _is_reverse ? rev_base - _playhead : _playhead;
+        _readhead = _is_reverse ? _rev_base_ph - _playhead : _playhead;
         _readhead += _loop_start;
         
         if (_is_init) {
           _is_init = false;
-          _skip_write_head_if_needed(buf, rev_base.integral());
+          _skip_write_head_if_needed(buf, _rev_base_ph.integral());
         }
 
         buf->read_linear(_readhead, out0, out1);
+        // Next sample's read: at higher pitches it's in another cache line
+        buf->prefetch(_is_reverse ? _readhead - _increment : _readhead + _increment);
 
         // Window envelope
         auto att = _attenuation();
         out0 *= att;
         out1 *= att;
-        if (_pan.Stage() != .5f) {
-          _pan.Process(out0, 0, 0, out1, out0, out1);
+        if (_is_panned) {
+          // Square law pan, the XFade with zero on the other sides
+          out0 *= _pan_l;
+          out1 *= _pan_r;
         }
 
         // Advance playhead
         _playhead += _increment;
         _steady_playhead ++;
-        if (++_iterator == _size) _is_active = false;
+        if (++_iterator == _end) _is_active = false;
     }
   
 private:
     NOCOPY(Window)
 
-    Phasor _rev_base() const
+    // Reverse reading mirrors around this. Depends on position, loop length
+    // and size only, so it's updated when those change, not per sample.
+    void _update_rev_base()
     {
-      return _position == Position::absolute ? _loop_length : Phasor(static_cast<int32_t>(_size));
+      _rev_base_ph = _position == Position::absolute ? _loop_length : Phasor(static_cast<int32_t>(_size));
+    }
+
+    void _set_pan(const float pan)
+    {
+      auto stage = std::clamp(pan, 0.f, 1.f);
+      auto sq = stage * stage;
+      _pan_l = 1.f - sq;
+      _pan_r = 2.f * stage - sq;
+      _is_panned = stage != .5f;
     }
 
     float _attenuation() {
@@ -167,7 +198,7 @@ private:
       }
       
       if (_iterator > _slope_out_start) {
-        return bleeptools::Hann::win().point((_size - _iterator - 1) * kSlopeKof);
+        return bleeptools::Hann::win().point((_end - _iterator - 1) * kSlopeKof);
       }
       
       return 1.f;
@@ -190,10 +221,10 @@ private:
       r.is_rev = _is_reverse;
 
       skip_write_head(r);
-      _slope_out_start = _size - kWindowSlope;
+      _end = _size;
+      _slope_out_start = _end - kWindowSlope;
+      _update_rev_base();
     }
-
-    XFade _pan;
 
     static constexpr auto kSlopeKof = 1.f / kWindowSlope;
     
@@ -203,13 +234,18 @@ private:
     Phasor _increment;
     Phasor _loop_start;
     Phasor _loop_length;
+    Phasor _rev_base_ph;
+    float _pan_l;
+    float _pan_r;
     size_t _size;
+    size_t _end; // where the window ends: its size, or earlier after fade_out()
     size_t _slope_out_start;
     int32_t _steady_playhead;
     size_t _iterator;
     Interpolation _interp;
     Position _position;
     bool _is_first;
+    bool _is_panned;
     bool _is_active;
     bool _is_reverse;
     bool _is_init;
