@@ -18,6 +18,26 @@ void CoreMIDI::send_clock()
     _hw.midi_uart.EnqueueMessage(MidiTxMessage::SystemRealtimeClock());
     _hw.midi_usb.EnqueueMessage(MidiTxMessage::SystemRealtimeClock());
 }
+void CoreMIDI::send_start()
+{
+    _hw.midi_uart.EnqueueMessage(MidiTxMessage::SystemRealtimeStart());
+    _hw.midi_usb.EnqueueMessage(MidiTxMessage::SystemRealtimeStart());
+}
+void CoreMIDI::send_stop()
+{
+    _hw.midi_uart.EnqueueMessage(MidiTxMessage::SystemRealtimeStop());
+    _hw.midi_usb.EnqueueMessage(MidiTxMessage::SystemRealtimeStop());
+}
+void CoreMIDI::transmit()
+{
+    // Modified libDaisy MIDI handlers require explicit call to transmit
+    // enqueued messages instead of blocking every time a message is sent
+    _hw.midi_uart.TransmitEnqueuedMessages();
+    #ifndef DEBUG
+    _hw.midi_usb.TransmitEnqueuedMessages();
+    #endif
+}
+
 
 uint8_t CoreMIDI::process()
 {
@@ -42,13 +62,6 @@ uint8_t CoreMIDI::process()
         _hw.midi_usb.SendMessage(reply, size);
         _transfer_reply = -1;
     }
-    #endif
-
-    // Modified libDaisy MIDI handlers require explicit call to transmit
-    // enqueued messages instead of blocking every time a message is sent
-    _hw.midi_uart.TransmitEnqueuedMessages();
-    #ifndef DEBUG
-    _hw.midi_usb.TransmitEnqueuedMessages();
     #endif
     
     return clocks;

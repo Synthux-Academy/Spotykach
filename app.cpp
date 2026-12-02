@@ -73,6 +73,7 @@ void T5Callback(void* data)
     if (!impl.is_transfer()) {
         impl.ui().process_gate_in();
         impl.core().prepare();
+        impl.ui().midi().transmit();
     }
     if (leds_update_counter++ == 3) {
         leds_update_counter = 0;

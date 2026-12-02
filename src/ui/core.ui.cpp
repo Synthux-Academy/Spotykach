@@ -604,6 +604,13 @@ static bool clock_state = false;
 void CoreUI::tick()
 {
     auto&d = _core.driver();
+
+    // With the first deck start - send Start message, with the last stop - Stop message.
+    auto is_playing = _core.deck(Deck::A).is_playing() || _core.deck(Deck::B).is_playing();
+    if (is_playing && !_is_playing) _midi.send_start();
+    else if (!is_playing && _is_playing) _midi.send_stop();
+    _is_playing = is_playing;
+
     uint8_t pulses = 0;
     auto midi_clocks = _midi.process();
     switch (d.source()) {
