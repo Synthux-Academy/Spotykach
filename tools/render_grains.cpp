@@ -37,6 +37,7 @@ public:
     void apply_shape() { _g.apply_shape(); }
     void set_reverse(bool v) { _g.set_reverse(v); }
     void trigger(uint8_t idx, const Event* e) { _g.trigger(idx, e); }
+    bool is_playing_at(uint8_t idx) const { return _g.is_playing_at(idx); }
 private:
     Generator& _g;
 };
@@ -90,6 +91,7 @@ struct Rig {
         });
         disp.set_on_event_on([this](uint8_t idx, const Event* e) { d.trigger(idx, e); });
         disp.set_on_event_off([this](uint8_t idx) { g.stop(idx); });
+        disp.set_is_sounding([this](uint8_t idx) { return d.is_playing_at(idx); });
 
         // Mirrors Deck::_set_mode
         switch (s) {
@@ -128,17 +130,31 @@ struct Rig {
         }
     }
 
+    // Mirrors Deck::_event_on
+    void event_on(const Event* e, bool hold)
+    {
+        disp.set_sounding_limit(governor.allows_new() ? Generator::kVoxCount : Generator::kLoadedVoxCount);
+        disp.event_on(e, hold);
+    }
+
     void dispatch()
     {
         auto e = make_event();
-        disp.event_on(&e, true);
+        event_on(&e, true);
     }
 
     void trigger(bool hold, float p3 = 0.f)
     {
         auto e = make_event();
         if (p3 > 0.f) { e.p3 = p3; e.p3_on = true; e.discont = true; }
-        disp.event_on(&e, hold);
+        event_on(&e, hold);
+    }
+
+    uint8_t sounding() const
+    {
+        uint8_t n = 0;
+        for (uint8_t i = 0; i < Generator::kVoxCount; i++) n += d.is_playing_at(i);
+        return n;
     }
 };
 
@@ -240,6 +256,20 @@ static std::map<std::string, std::vector<float>> scenarios()
         if (n == 3 * kRate) rig.d.set_reverse(true);
         if (n == 4 * kRate) { rig.d.set_reverse(false); sBuffer.set_recording(true); }
         if (n == 5 * kRate) { sBuffer.set_recording(false); g.set_size(.05f, false); }
+        // Overload: polyphony must not grow past kLoadedVoxCount
+        if (n == kRate) {                         // long slices, so voices pile up from none
+            g.set_size(.8f, false);
+            governor.report(.8f, 96);
+            rig.disp.all_off();
+        }
+        if (n == 2 * kRate - 9000) governor.report(.5f, 96);
+        static uint8_t before = 0;
+        auto now = rig.sounding();
+        if (!governor.allows_new() && now > before && now > Generator::kLoadedVoxCount) {
+            std::fprintf(stderr, "slice: %d voices sounding under load at frame %zu\n", now, n);
+            std::exit(1);
+        }
+        before = now;
     });
 
     // Reel: looping by restart on stop, pitch changes, reverse.

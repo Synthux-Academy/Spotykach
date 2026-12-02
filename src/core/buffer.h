@@ -66,6 +66,20 @@ public:
         _read_head = next_fr;
     }
     
+    // Starts loading the frames a later read_linear(frame) needs into the
+    // data cache, so the SDRAM access overlaps other work instead of
+    // stalling it. A hint only (PLD): it never faults and changes no result.
+    void prefetch(const Phasor& frame) const
+    {
+        const auto size = static_cast<int32_t>(_size);
+        auto int_fr = frame.integral();
+        if (int_fr >= size) int_fr -= size;
+        else if (int_fr < 0) int_fr += size;
+        if (int_fr < 0 || int_fr >= size) return; // far out, the read wraps it, rare
+        __builtin_prefetch(&_buffer[int_fr]);
+        __builtin_prefetch(&_buffer[int_fr + 1 < size ? int_fr + 1 : 0]);
+    }
+
     void set_recording(const bool is_rec_on);
     bool is_recording() const { return _state != State::idle; }
     bool is_overdubbing() const { return _cut_switch.is_on() && is_recording(); };

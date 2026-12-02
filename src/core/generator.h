@@ -24,6 +24,8 @@ public:
 
   // Slice plays them polyphonically; Reel crossfades between them; Drift uses only the first.
   static constexpr uint8_t kVoxCount = 4;
+  // Voices allowed to sound while the governor reports overload (see Deck::_event_on)
+  static constexpr uint8_t kLoadedVoxCount = 3;
   static constexpr size_t kMaxSpread = 144000; // 3sec @48K
 
   Generator();
@@ -105,6 +107,7 @@ protected:
 
   float playhead_at(const uint8_t idx) const { return _voxs[idx].playhead(); }
   float envelope_at(const uint8_t idx) const { return _voxs[idx].envelope(); }
+  bool is_playing_at(const uint8_t idx) const { return _voxs[idx].is_playing(); }
 
   bool is_suspended() const { return _voxs[0].is_suspended(); }
 

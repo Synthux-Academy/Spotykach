@@ -154,6 +154,8 @@ public:
         }
 
         buf->read_linear(_readhead, out0, out1);
+        // Next sample's read: at higher pitches it's in another cache line
+        buf->prefetch(_is_reverse ? _readhead - _increment : _readhead + _increment);
 
         // Window envelope
         auto att = _attenuation();
