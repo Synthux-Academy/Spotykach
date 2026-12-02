@@ -30,7 +30,8 @@ enum class ProfSlot: uint8_t {
     window,     // Window::process, all grains
     fx,         // Fx::process, both decks
     deck_in,    // Deck::process_in, both decks
-    count
+    count,
+    calibration = count // a spare slot, for measuring the probe at start-up
 };
 
 #if PROFILE
@@ -62,9 +63,10 @@ public:
 
 private:
     static volatile uint32_t* const _cyccnt;
-    static uint32_t _overhead;
+    static uint32_t _overhead;      // of reading the counter twice, subtracted per call
+    static uint32_t _nested_cost;   // of a whole probe, as its parent sees it
     static uint32_t _samples;
-    static ProfStat _stats[static_cast<uint8_t>(ProfSlot::count)];
+    static ProfStat _stats[static_cast<uint8_t>(ProfSlot::count) + 1];
 };
 
 #define PROF_BEGIN(slot) const uint32_t _prof_##slot = ::spotykach::Profiler::now()

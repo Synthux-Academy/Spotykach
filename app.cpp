@@ -133,12 +133,13 @@ void AppImpl::Init()
 {
     auto sample_rate = 48000;
     auto block_size = 96;
+    _hw.Init(sample_rate, block_size);
+    // After _hw.Init: it sets the clock to 480 MHz, SystemCoreClock is the 64 MHz reset value before.
     EnableCycleCounter();
     _block_cycles_budget = SystemCoreClock / sample_rate * block_size;
 #if PROFILE
     Profiler::init();
 #endif
-    _hw.Init(sample_rate, block_size);
     _core.init(sample_rate, block_size);
     _ui.init();
     

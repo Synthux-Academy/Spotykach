@@ -29,6 +29,8 @@ Vox::Vox():
     _max_win_count      { 2 },
     _win_count          { 0 },
     _win_slots          { 0 },
+    _done_next          { 0 },
+    _done_valid         { false },
     _shed_epoch         { 0 },
     _is_reverse         { false },
     _is_pending         { false },
@@ -132,6 +134,10 @@ void Vox::process(float& out0, float& out1) {
     auto w_out1 = 0.f;
     uint8_t active = 0;
     if (_playhead_increment > 0) {
+        // One pass: render, and note for the next sample which windows are
+        // done (_check_windows_spread) and where the last active one is.
+        uint8_t done = 0;
+        uint8_t slots = 0;
         for (uint8_t i = 0; i < _win_slots; i++) {
             auto& w = _wins[i];
             if (!w.is_active()) continue;
@@ -143,7 +149,12 @@ void Vox::process(float& out0, float& out1) {
             active ++;
             out0 += w_out0;
             out1 += w_out1;
+            if (w.is_active()) slots = i + 1;
+            if (w.is_done()) done ++; // done implies active: a window ends kWindowSlope later
         }
+        _win_slots = slots;
+        _done_next = done;
+        _done_valid = true;
         if (!_is_suspended) {
             _att *= _env.process(_mode == Mode::Linear ? _envelope_increment : 1.f);
             _iterator ++;
@@ -155,25 +166,38 @@ void Vox::process(float& out0, float& out1) {
         out0 *= _att;
         out1 *= _att;
     }
-
-    while (_win_slots > 0 && !_wins[_win_slots - 1].is_active()) _win_slots --;
+    else {
+        // Windows didn't move: those done stay done, _check_windows_spread walks them
+        _done_valid = false;
+        while (_win_slots > 0 && !_wins[_win_slots - 1].is_active()) _win_slots --;
+    }
 }
 
-// Spread mode's _check_window for all windows in one pass. The decay test
-// depends only on the voice, so it runs once, if any window is active.
+// Spread mode's _check_window for all windows. The decay test depends only
+// on the voice, so it runs once, if any window is active. Which windows are
+// done was noted while rendering the last sample, so usually no walk is needed.
 void Vox::_check_windows_spread()
 {
+    uint8_t shed = 0;
     if (_shed_epoch != governor.shed_epoch()) {
         _shed_epoch = governor.shed_epoch();
-        _shed_oldest();
+        if (_shed_oldest()) shed = 1; // done from now
     }
 
     auto any_active = false;
-    for (uint8_t i = 0; i < _win_slots; i++) {
-        auto& w = _wins[i];
-        if (!w.is_active()) continue;
-        any_active = true;
-        if (w.is_done() && _win_count > 0) _win_count --;
+    if (_done_valid) {
+        // Since the last process() windows were only added (not done yet) or all stopped
+        any_active = _win_slots > 0;
+        auto done = static_cast<uint8_t>(_done_next + shed);
+        _win_count = _win_count > done ? _win_count - done : 0;
+    }
+    else {
+        for (uint8_t i = 0; i < _win_slots; i++) {
+            auto& w = _wins[i];
+            if (!w.is_active()) continue;
+            any_active = true;
+            if (w.is_done() && _win_count > 0) _win_count --;
+        }
     }
     if (any_active && !_is_suspended && static_cast<float>(_iterator) >= _decay_start) {
         _decay();
@@ -209,15 +233,17 @@ void Vox::_check_window(Window& w)
 // Governor emergency: fade out the oldest steady grain, never the last one.
 // Fading it ends it within kWindowSlope; _check_windows_spread counts it done
 // in the same pass.
-void Vox::_shed_oldest()
+bool Vox::_shed_oldest()
 {
-    if (_win_count <= 1) return;
+    if (_win_count <= 1) return false;
     Window* oldest = nullptr;
     for (uint8_t i = 0; i < _win_slots; i++) {
         auto& w = _wins[i];
         if (w.is_steady() && (!oldest || w.age() > oldest->age())) oldest = &w;
     }
-    if (oldest) oldest->fade_out();
+    if (!oldest) return false;
+    oldest->fade_out();
+    return true;
 }
 
 void Vox::_seed()
@@ -375,6 +401,8 @@ void Vox::_stop()
     _xfade.SetStage(.5f);
     for (auto& w: _wins) w.deactivate();
     _win_slots = 0;
+    _done_next = 0;
+    _done_valid = true;
     _win_count = 0;
     _interval_count = 0;
     if (_is_pending) {

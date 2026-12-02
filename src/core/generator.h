@@ -22,7 +22,8 @@ public:
     Count
   };
 
-  static constexpr uint8_t kVoxCount = 3;
+  // Slice plays them polyphonically; Reel crossfades between them; Drift uses only the first.
+  static constexpr uint8_t kVoxCount = 4;
   static constexpr size_t kMaxSpread = 144000; // 3sec @48K
 
   Generator();

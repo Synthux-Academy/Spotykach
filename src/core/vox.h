@@ -85,7 +85,7 @@ private:
 
     void _check_windows_spread();
 
-    void _shed_oldest();
+    bool _shed_oldest();
 
     void _update_slope_att() { _slope_att = bleeptools::Hann::win().point(_slope_counter * kSlopeKof); }
 
@@ -150,6 +150,8 @@ private:
     uint8_t _max_win_count;
     uint8_t _win_count;
     uint8_t _win_slots; // windows at this index and above are inactive
+    uint8_t _done_next; // windows that reached is_done() in the last process(), see _check_windows_spread
+    bool _done_valid;   // _done_next is up to date (false when the windows weren't processed)
     uint32_t _shed_epoch; // the governor's last emergency fade request this voice handled
     bool _is_reverse;
     bool _is_pending;

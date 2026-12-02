@@ -23,9 +23,11 @@ namespace spotykach {
  */
 class Governor {
 public:
-    static constexpr float kStopNewAbove = .65f;
-    static constexpr float kAllowNewBelow = .55f;
-    static constexpr float kShedAbove = .85f;
+    // The longest block runs ~15 points above the average (measured, Drift on
+    // both decks), so at these limits it stays under ~90 % of the deadline.
+    static constexpr float kStopNewAbove = .75f;
+    static constexpr float kAllowNewBelow = .65f;
+    static constexpr float kShedAbove = .90f;
     static constexpr int32_t kShedInterval = 480; // 10ms @ 48K, in samples
 
     void report(const float load, const int32_t block_size)

@@ -31,6 +31,47 @@ SECTIONS
 		. = ALIGN(4);
 	} > SRAM_EXEC
 
+	/* The audio path's code runs from ITCM: zero wait states, and out of the
+	   way of the 16K instruction cache that the rest of the code shares.
+	   It's loaded with the image in SRAM_EXEC and copied to ITCM by
+	   itcm_copy (src/hw/itcm.cpp) from .preinit_array, before the static
+	   constructors, some of which are in these objects. */
+	.itcm_text :
+	{
+		. = ALIGN(4);
+		_sitcm_text = .;
+		. = . + 0x40; /* nothing at address 0, it would look like a null pointer */
+		*/vox.o(.text .text*)
+		*/generator.o(.text .text*)
+		*/adenv.o(.text .text*)
+		*/buffer.o(.text .text*)
+		*/hann.o(.text .text*)
+		*/deck.o(.text .text*)
+		*/core.o(.text .text*)
+		*/fx.o(.text .text*)
+		*/fx.flux.o(.text .text*)
+		*/fx.grit.o(.text .text*)
+		*/fx.drive.o(.text .text*)
+		*/fx.reduce.o(.text .text*)
+		*/filter.o(.text .text*)
+		*/biquad.o(.text .text*)
+		*/panner.o(.text .text*)
+		*/click.o(.text .text*)
+		*/modulator.o(.text .text*)
+		*/detector.o(.text .text*)
+		*/follower.o(.text .text*)
+		*/random.lfo.o(.text .text*)
+		*libdaisysp.a:adsr.o(.text .text*)
+		*libdaisysp.a:decimator.o(.text .text*)
+		*libdaisysp.a:overdrive.o(.text .text*)
+		*libdaisysp.a:oscillator.o(.text .text*)
+		*libdaisysp.a:sampleratereducer.o(.text .text*)
+		. = ALIGN(4);
+		_eitcm_text = .;
+	} > ITCMRAM AT > SRAM_EXEC
+
+	_siitcm_text = LOADADDR(.itcm_text);
+
 	.text :
 	{
 		. = ALIGN(4);

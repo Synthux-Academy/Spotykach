@@ -156,6 +156,7 @@ static std::vector<float> render(Scene s, size_t length, const Step& at)
     std::memset(static_cast<void*>(&sDispatcher), 0, sizeof(sDispatcher));
     new (&sDispatcher) Dispatcher<Generator::kVoxCount>();
     std::memset(sCues, 0, sizeof(sCues));
+    governor = Governor();
 
     Rig rig;
     rig.init(s);
@@ -192,9 +193,15 @@ static std::map<std::string, std::vector<float>> scenarios()
         case 1 * kRate + 24000: g.set_win_size(.9f); break;
         case 2 * kRate: rig.d.set_reverse(true); break;
         case 2 * kRate + 30000: g.set_is_wide(true); break;
+        // Governor: overload fades the oldest grain and holds new ones, then recovers
+        case 2 * kRate + 10000: governor.report(.9f, 96); break;
+        case 2 * kRate + 10096: governor.report(.9f, 96); break;   // within 10ms: no second fade
+        case 2 * kRate + 11000: governor.report(.9f, 96); break;   // second fade
+        case 2 * kRate + 16000: governor.report(.5f, 96); break;
         case 3 * kRate: g.set_speed(.25f); g.set_win_size(0.f); break;
         case 3 * kRate + 20000: rig.d.set_reverse(false); g.set_start(.8f); break;
         case 4 * kRate: sBuffer.set_recording(true); break;         // overdub
+        case 4 * kRate + 24000: g.set_speed(0.f); rig.trigger(true); break; // frozen: increment 0
         case 5 * kRate: g.set_speed(1.f); g.set_size(1.f, false); break;
         case 5 * kRate + 30000: sBuffer.set_recording(false); break;
         case 6 * kRate: g.set_shape(.01f); break;                   // suspended
