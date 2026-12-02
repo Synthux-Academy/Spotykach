@@ -223,7 +223,8 @@ void Generator::set_speed(float speed)
     case SpeedMode::Digital: {
         auto shift = 0.f;
         if (speed < 0.02) {
-          shift = kWindowSlope - kDefaultWindowSize;
+          // In float: the size_t difference would wrap to ~4.3e9 instead of -1920
+          shift = static_cast<float>(kWindowSlope) - static_cast<float>(kDefaultWindowSize);
         }  
         else {
           shift = speed * (kDefaultWindowSize - kWindowSlope) - kDefaultWindowSize + kWindowSlope;
