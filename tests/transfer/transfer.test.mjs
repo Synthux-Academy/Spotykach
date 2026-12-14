@@ -416,7 +416,7 @@ test("settings: read, write and read back through the device", async () => {
   assert.ok(link.hasConfig());
   assert.equal(await link.readConfig(), null);
 
-  const values = { ...parseConfig(null), mid_ch_a: 16, mid_ps_b: 1, cue_sm_a: 2, grt_mx_b: 10 };
+  const values = { ...parseConfig(null), mid_ch_a: 16, mid_ps_b: 1, rec_rl_b: 1, cue_sm_a: 2, grt_mx_b: 10 };
   const text = formatConfig(values, null);
   await link.writeConfig(text);
   assert.equal(fs.readFileSync(path.join(device.root, "SK/config.txt"), "utf8"), text);
@@ -445,7 +445,7 @@ test("settings: the firmware reads what formatConfig writes", () => {
   assert.deepEqual(deviceReads(formatConfig(DEFAULTS)), DEFAULTS);
   const values = {
     mid_ch_a: 10, mid_ch_b: 16, mid_ps_a: 1, mid_ps_b: 0, pre_load: 0,
-    slc_mn_a: 0, slc_mn_b: 1, cue_sm_a: 1, cue_sm_b: 2, grt_mx_a: 0, grt_mx_b: 7,
+    slc_mn_a: 0, slc_mn_b: 1, rec_rl_a: 1, rec_rl_b: 0, cue_sm_a: 1, cue_sm_b: 2, grt_mx_a: 0, grt_mx_b: 7,
   };
   assert.deepEqual(deviceReads(formatConfig(values)), values);
   assert.deepEqual(parseConfig(formatConfig(values)), values);

@@ -153,7 +153,7 @@ export declare function convertAudio(
 
 export type ConfigKey =
   | "mid_ch_a" | "mid_ch_b" | "mid_ps_a" | "mid_ps_b" | "pre_load"
-  | "slc_mn_a" | "slc_mn_b" | "cue_sm_a" | "cue_sm_b" | "grt_mx_a" | "grt_mx_b";
+  | "slc_mn_a" | "slc_mn_b" | "rec_rl_a" | "rec_rl_b" | "cue_sm_a" | "cue_sm_b" | "grt_mx_a" | "grt_mx_b";
 
 export type ConfigValues = Record<ConfigKey, number>;
 

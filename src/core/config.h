@@ -20,6 +20,8 @@ public:
         std::array<uint8_t, 2> midi_channel = { 0, 1 }; // Actual 1 , 2
         std::bitset<2> midi_play_stop = 0;
         std::bitset<2> is_slice_mono = { 0 };
+        // 0: recording waits for the detector to hear the input, 1: starts right away
+        std::bitset<2> is_rec_immediate = { 0 };
         std::array<uint8_t, 2> cue_size_mode = { ignore, ignore };
         std::array<float, 2> grit_mix = { .3f, .3f };
         bool is_preload_on = true;
@@ -29,6 +31,7 @@ public:
     uint8_t midi_play_stop(const uint8_t idx) const { return _vals.midi_play_stop[idx]; }
     bool is_preload_on() const { return _vals.is_preload_on; }
     bool is_slice_mono(const int idx) const { return _vals.is_slice_mono.test(idx); }
+    bool is_rec_immediate(const int idx) const { return _vals.is_rec_immediate.test(idx); }
     CueSizeMode cue_size_mode(const int idx) const { return static_cast<CueSizeMode>(_vals.cue_size_mode[idx]); }
     float grit_mix(const uint8_t idx) const { return _vals.grit_mix[idx]; }
 
@@ -54,7 +57,7 @@ private:
 // STATIC CONFIG ///////////////////////////////////////////////
 // Firmware .....................................
 // MAJOR.MINOR.PATCH, update together with the release tag (v1.3.1 <-> "1.3.1")
-static constexpr const char* kFirmwareVersion = "1.4.2.b2";
+static constexpr const char* kFirmwareVersion = "1.4.2.b3";
 
 // Clock ........................................
 static constexpr uint8_t kPPQNIntern = 48;

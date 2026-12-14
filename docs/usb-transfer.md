@@ -250,6 +250,7 @@ The browser console logs every lost reply and the read size the download finishe
 | `mid_ps_a`, `mid_ps_b` | 0/1 | 0 | MIDI Start/Stop starts and stops the deck |
 | `pre_load` | 0/1 | 1 | load the recently loaded or saved files on power-on |
 | `slc_mn_a`, `slc_mn_b` | 0/1 | 0 | Slice mode is monophonic |
+| `rec_rl_a`, `rec_rl_b` | 0/1 | 0 | Reel and Drift: `0` recording starts when the input is heard, `1` it starts right away |
 | `cue_sm_a`, `cue_sm_b` | 0–2 | 0 | Size and cue points: `0` ignore, `1` Size snaps and Alt+Size is free, `2` Size is free and Alt+Size snaps |
 | `grt_mx_a`, `grt_mx_b` | 0–10 | 3 | initial Grit mix, in tenths |
 
