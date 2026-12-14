@@ -1,6 +1,5 @@
 #include "vox.h"
 #include "expose.h"
-#include "profile.h"
 
 using namespace spotykach;
 
@@ -143,9 +142,7 @@ void Vox::process(float& out0, float& out1) {
             if (!w.is_active()) continue;
             w_out0 = 0.f;
             w_out1 = 0.f;
-            PROF_BEGIN(window);
             w.process(_buffer, w_out0, w_out1);
-            PROF_END(window);
             active ++;
             out0 += w_out0;
             out1 += w_out1;

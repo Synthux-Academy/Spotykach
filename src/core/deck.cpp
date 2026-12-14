@@ -3,7 +3,6 @@
 #include <functional>
 
 #include "expose.h"
-#include "profile.h"
 #include "governor.h"
 
 using namespace spotykach;
@@ -396,24 +395,14 @@ void Deck::process_out(const float in0, const float in1, float& out0, float& out
 {
     float bus[2] = { 0.f, 0.f};
 
-    PROF_BEGIN(generator);
     _generator.process(bus[0], bus[1]);
-    PROF_END(generator);
 
     _resolve_in_out_mix();
     _inout_mix.Process(in0, in1, bus[0], bus[1], out0, out1);
 
-    PROF_BEGIN(fx);
     _fx.process(out0, out1);
-    PROF_END(fx);
 };
 void Deck::process_in(const float in0, const float in1)
-{
-    PROF_BEGIN(deck_in);
-    _process_in(in0, in1);
-    PROF_END(deck_in);
-}
-void Deck::_process_in(const float in0, const float in1)
 {
     auto src0 = in0;
     auto src1 = in1;

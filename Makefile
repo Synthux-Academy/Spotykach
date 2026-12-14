@@ -1,15 +1,10 @@
 # Config Options
 # DEBUG=1
 
-# PROFILE=1 (with DEBUG=1): cycle counts of the audio path in the log, see src/core/profile.h
 # FAST_MATH=0
 
 ifeq ($(DEBUG), 1)
 C_DEFS += -DINFS_LOG=1
-endif
-
-ifeq ($(PROFILE), 1)
-C_DEFS += -DPROFILE=1
 endif
 
 USE_FATFS = 1

@@ -33,7 +33,6 @@ public:
     void report(const float load, const int32_t block_size)
     {
         _load = load;
-        if (load > _peak_load) _peak_load = load;
 
         if (_allows_new) {
             if (load > kStopNewAbove) _allows_new = false;
@@ -56,17 +55,8 @@ public:
 
     float load() const { return _load; }
 
-    /* The highest load since the last call, for the log. */
-    float read_reset_peak_load()
-    {
-        auto peak = _peak_load;
-        _peak_load = 0.f;
-        return peak;
-    }
-
 private:
     float _load = 0.f;
-    float _peak_load = 0.f;
     int32_t _shed_wait = 0;
     uint32_t _shed_epoch = 0;
     bool _allows_new = true;
