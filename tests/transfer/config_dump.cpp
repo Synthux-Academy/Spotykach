@@ -24,7 +24,7 @@ int main(int argc, char** argv)
     auto& config = Config::dynamic();
     config.fill(data.data(), data.size());
     printf("{\"mid_ch_a\":%d,\"mid_ch_b\":%d,\"mid_ps_a\":%d,\"mid_ps_b\":%d,\"pre_load\":%d,"
-           "\"slc_mn_a\":%d,\"slc_mn_b\":%d,\"rec_rl_a\":%d,\"rec_rl_b\":%d,\"cue_sm_a\":%d,\"cue_sm_b\":%d,\"grt_mx_a\":%d,\"grt_mx_b\":%d}\n",
+           "\"slc_mn_a\":%d,\"slc_mn_b\":%d,\"rec_nw_a\":%d,\"rec_nw_b\":%d,\"cue_sm_a\":%d,\"cue_sm_b\":%d,\"grt_mx_a\":%d,\"grt_mx_b\":%d}\n",
         config.midi_channel(0) + 1, config.midi_channel(1) + 1,
         config.midi_play_stop(0), config.midi_play_stop(1),
         config.is_preload_on() ? 1 : 0,
