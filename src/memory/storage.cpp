@@ -84,7 +84,7 @@ void DeckStorage::select_slot_at(const uint8_t idx) {
 
 void DeckStorage::save()
 {
-    if (_deck->is_empty()) return;
+    if (!can_save()) return;
 
     Card::AudioData ad;
     
