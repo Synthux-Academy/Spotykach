@@ -10,6 +10,7 @@
 #include "xfade.h"
 #include "config.h"
 #include "nocopy.h"
+#include "governor.h"
 
 namespace spotykach {
 
@@ -36,7 +37,9 @@ public:
 
   void set_mode(const Mode mode);
 
-  void trigger();
+  // Starts the voice at the given playhead increment. A playing voice fades
+  // out first and restarts after; the increment waits for the restart.
+  void trigger(const float increment);
 
   void stop();
 
@@ -80,6 +83,12 @@ private:
 
     void _check_window(Window&);
 
+    void _check_windows_spread();
+
+    bool _shed_oldest();
+
+    void _update_slope_att() { _slope_att = bleeptools::Hann::win().point(_slope_counter * kSlopeKof); }
+
     void _seed();
 
     void _activate(Phasor playhead, const bool is_first = false);
@@ -112,7 +121,7 @@ private:
     ADEnvelope _env;
     XFade _xfade;
     Buffer* _buffer;
-    std::array<Window, 6> _wins;
+    std::array<Window, kSpreadMaxWindows> _wins;
 
     std::default_random_engine _rand;
     std::normal_distribution<float> _dice;
@@ -121,8 +130,11 @@ private:
     size_t _interval_count = 0;
     size_t _window_size;
     float _att;
+    float _spread_gain; // follows the active grain count, see spread_gain()
+    float _slope_att; // the voice's own fade at _slope_counter
     float _playhead_shift;
     float _playhead_increment;
+    float _pending_increment; // for the restart after a retrigger's fade out
     float _envelope_increment;
     float _start;
     int32_t _size;
@@ -137,6 +149,10 @@ private:
     uint8_t _vox_idx;
     uint8_t _max_win_count;
     uint8_t _win_count;
+    uint8_t _win_slots; // windows at this index and above are inactive
+    uint8_t _done_next; // windows that reached is_done() in the last process(), see _check_windows_spread
+    bool _done_valid;   // _done_next is up to date (false when the windows weren't processed)
+    uint32_t _shed_epoch; // the governor's last emergency fade request this voice handled
     bool _is_reverse;
     bool _is_pending;
     bool _is_suspended;

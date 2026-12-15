@@ -458,6 +458,18 @@ void CoreUI::_draw_ring(const Deck::Ref ref)
     
     ring.set_updated();
 }
+// Where a value is drawn on the ring. A segment from 0 lights its first LED
+// only once it reaches the second (1/31 of the ring), so small values showed
+// nothing. Above the very minimum it starts from one LED, the rest scaled to
+// the full ring. Display only: the value itself is unchanged.
+static float ring_position(const float value)
+{
+    static constexpr float kMin = .005f;        // below: off, also against pot noise at the end stop
+    static constexpr float kFirstLED = 1.f / 31.f;
+    if (value < kMin) return 0.f;
+    return kFirstLED + (value - kMin) * (1.f - kFirstLED) / (1.f - kMin);
+}
+
 void CoreUI::_show_value(MValue& val, LEDRing& ring, const uint32_t def_color, const ValueDisplay display)
 {
     if (display != ValueDisplay::Always && !_is_changing(val)) return;
@@ -467,7 +479,7 @@ void CoreUI::_show_value(MValue& val, LEDRing& ring, const uint32_t def_color, c
         ring.clear();
         ring.set_brightness(.6f);
         ring.set_hex_color(def_color);
-        ring.set_segment(0.f, std::clamp(val.value(), 0.f, .999f));
+        ring.set_segment(0.f, std::clamp(ring_position(val.value()), 0.f, .999f));
     }
 
     // DEVIATION
@@ -475,10 +487,12 @@ void CoreUI::_show_value(MValue& val, LEDRing& ring, const uint32_t def_color, c
 
     ring.set_brightness(_led_breathe_brightness * .6f); 
     ring.set_hex_color(kRed);
-    auto start = std::min(val.value(), val.in_value());
-    auto end = std::max(val.value(), val.in_value());
+    auto value = ring_position(val.value());
+    auto in_value = ring_position(val.in_value());
+    auto start = std::min(value, in_value);
+    auto end = std::max(value, in_value);
     ring.set_segment(start, end);
-    ring.add_point(val.in_value(), .95f);
+    ring.add_point(in_value, .95f);
 }
 void CoreUI::_show_pitch(const Deck::Ref ref)
 {

@@ -154,6 +154,7 @@ private:
     void _resolve_playhead();
     
     const Event* _internal_event(const bool common_tick, const bool track_tick);
+    void _event_on(const Event*, const bool hold);
     void _dispatch();
     void _on_dispatcher_event_on(const uint8_t slice_idx, const Event* event);
     void _on_dispatcher_event_off(const uint8_t slice_idx);
@@ -194,7 +195,8 @@ private:
 
     bool _is_armed;  
     bool _is_play_queued;
-    bool _is_record_queued;
+    bool _is_record_clocked; // Slice: wait for the next key tick, then queue
+    bool _is_record_queued;  // start recording on the next process_in
     bool _is_playing;
     bool _adjust_count;
     bool _is_cut_queued;

@@ -21,91 +21,135 @@
 // See http://creativecommons.org/licenses/MIT/ for more information.
 //
 // -----------------------------------------------------------------------------
+//
+// Clock multiplier with external sync. Emits `ppqn_out` ticks per beat, either
+// from its own tempo or locked to an external clock of `ppqn_in` pulses per
+// beat (e.g. 24 PPQN MIDI clock → 96 PPQN).
+//
+// Time is counted in abstract units: `init()` takes the interval between
+// `tick(false)` calls and the units per second. Embedded builds call it from
+// a timer interrupt in µs (the default); the AU calls it once per sample in
+// 1/16-sample units. The arithmetic is integer only, so every platform
+// produces the same ticks for the same input.
+//
+// No heap, locks or virtuals: safe to call from an interrupt or the audio
+// thread. Not thread-safe: call every method from the same thread.
 
 #pragma once
 
-#include <cmath>
-#include <array>
-#include <functional>
-
-#include "nocopy.h"
+#include <cstdint>
 
 namespace bleeptools {
 
 class SynClock {
 public:
+    // Called for every output tick. `aligned`: the tick lands on an external
+    // clock pulse, or is the downbeat that starts playback (see run()).
+    using TickCallback = void (*)(void* context, bool aligned);
+
     SynClock();
-    ~SynClock() {}
 
-    void init(const uint32_t update_interval_mks, const uint32_t ppqn_out);
+    // `update_interval`: time between tick(false) calls; `units_per_second`:
+    // the rate of that time unit (1'000'000 = µs). Keeps `ppqn_in` if
+    // `ppqn_out` is a multiple of it, else falls back to ppqn_in = ppqn_out.
+    void init(uint32_t update_interval, uint32_t ppqn_out, uint32_t units_per_second = 1000000);
 
-    uint32_t ppqn_in() const { return _ppqn_in; }
-    void set_ppqn_in(const uint32_t);
+    uint32_t ppqn_in() const { return static_cast<uint32_t>(_ppqn_in); }
+    uint32_t ppqn_out() const { return static_cast<uint32_t>(_ppqn_out); }
 
-    /*
-    Called by internal interrupt timer
-    */
-    void tick(const bool external) {
-      if (_external_clock && external) _external_clock_tick();
-      else if (_is_running) _emit_ticks(); 
-    }
-
-    void set_on_tick(std::function<void(const bool)> on_tick) { _on_tick = on_tick; }
-    
-    float tempo() { return 60000000.f / _tempo_mks; }
+    // Must divide ppqn_out (0 and other values are ignored).
+    void set_ppqn_in(uint32_t value);
 
     /*
-    Setting tempo from internal control. 
-    Has no effect in case of syncing to extrnal clock.
+    Call with `external = false` every update interval (timer interrupt or
+    audio sample), and with `external = true` on every external clock pulse.
+    External pulses are ignored while the internal clock is selected.
     */
-    void set_tempo(const float norm_value);
+    void tick(bool external) {
+        if (external) {
+            if (_external_clock) _external_clock_tick();
+        }
+        else if (_is_running) {
+            _emit_ticks();
+        }
+    }
+
+    void set_on_tick(TickCallback on_tick, void* context) {
+        _on_tick = on_tick;
+        _context = context;
+    }
+
+    // BPM: the set tempo (internal clock) or the tracked one (external).
+    float tempo() const { return static_cast<float>(60.0 * _units_per_second / _tempo_units); }
 
     /*
-    In case of external clock sync this
-    method only schedules start. Actual ticking
-    starts on the first tick of the external clock.
-    see clock_in_tick() below.
+    Sets the internal clock's tempo in BPM. While syncing to an external
+    clock it's only stored, for when the internal clock is selected again.
     */
-    void run() {
-      reset();
-      if (_external_clock) _is_about_to_run = true; else _is_running = true;
-    }
+    void set_tempo(float bpm);
 
-    void stop() {
-      _is_running = false;
-    }
+    /*
+    Starts from tick 0. The first callback is the downbeat (aligned): with
+    the internal clock on the next tick(false), with an external clock on
+    the next external pulse.
+    */
+    void run();
+
+    // Like run() but keeps the tick count (MIDI Continue).
+    void resume();
+
+    void stop();
 
     void reset();
 
     bool is_running() const { return _is_running; }
+    bool is_about_to_run() const { return _is_about_to_run; }
 
-    void set_external_clock(const bool on) { _external_clock = on; }
+    // Switching while active keeps playing: to external it waits for the
+    // next pulse (like run()), to internal it continues at the set tempo.
+    void set_external_clock(bool on);
     bool external_clock() const { return _external_clock; }
 
 private:
-    NOCOPY(SynClock)
     /*
-    External clock received
-    This method starts playback on first received clock
-    after playback was scheduled. After that, calls sync 
-    for every tick received.
+    External clock received. Starts playback on the first pulse after
+    run() / resume(), then re-syncs on every pulse.
     */
     void _external_clock_tick();
 
     /*
     See cpp file for details
     */
-    void _emit_ticks(const bool on_external_tick = false, const bool kick_off = false);
-    
-    uint32_t _get_tempo_mks(const float tempo) { return static_cast<uint32_t>(60.f * 1e6 / tempo); }
+    void _emit_ticks(bool on_external_tick = false);
 
-    std::function<void(const bool)> _on_tick;
+    // Forgets the measurement since the last pulse (after a start, a mode
+    // switch or a dropout).
+    void _restart_sync();
 
-    static constexpr float kExtClockOffset = .05f;
-    static constexpr int32_t kOverflowThresh = 1073741823; //INT32_MAX / 2;
+    int32_t _units_per_beat(float bpm) const;
+    int32_t _clamp_tempo_units(int64_t units) const;
+
+    void _emit(int32_t count, bool last_aligned) {
+        if (_on_tick == nullptr) return;
+        for (int32_t i = 0; i < count - 1; ++i) _on_tick(_context, false);
+        if (count > 0) _on_tick(_context, last_aligned);
+    }
+
+    TickCallback _on_tick;
+    void* _context;
+
+    static constexpr int32_t kOverflowThresh = 1073741823; // INT32_MAX / 2
+    // Tempo range the tracked tempo is clamped to (BPM).
+    static constexpr float kMinTempo = 10.f;
+    static constexpr float kMaxTempo = 1000.f;
+    // A pulse period that implies a tempo this many times off the estimate
+    // is taken as is instead of smoothed (a real jump, or a burst of
+    // pulses). Wide enough for buffer-quantised pulses (about ±50%).
+    static constexpr int64_t kTempoJump = 3;
 
     float _manual_tempo;
 
+    int32_t _units_per_second;
     int32_t _ppqn_in;
     int32_t _ppqn_out;
     int32_t _tr_time;
@@ -114,12 +158,13 @@ private:
     int32_t _fticks;
     int32_t _ticks_at_last_clock;
     int32_t _tempo_ticks;
-    int32_t _tempo_mks;
+    int32_t _tempo_units;
     bool _hold;
+    bool _relock;
+    bool _kick_pending;
     bool _is_running;
     bool _is_about_to_run;
-    bool _last_state;
     bool _external_clock;
 };
 
-};
+}

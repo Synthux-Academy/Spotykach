@@ -65,6 +65,8 @@ void Config::fill(const uint8_t* data, const size_t size)
         else if (memcmp(prop, "pre_load", line_size) == 0) { _vals.is_preload_on = val;         _is_loaded = true; }
         else if (memcmp(prop, "slc_mn_a", line_size) == 0) { _vals.is_slice_mono.set(0, val);   _is_loaded = true; }
         else if (memcmp(prop, "slc_mn_b", line_size) == 0) { _vals.is_slice_mono.set(1, val);   _is_loaded = true; }
+        else if (memcmp(prop, "rec_nw_a", line_size) == 0) { _vals.is_rec_immediate.set(0, val); _is_loaded = true; }
+        else if (memcmp(prop, "rec_nw_b", line_size) == 0) { _vals.is_rec_immediate.set(1, val); _is_loaded = true; }
         else if (memcmp(prop, "cue_sm_a", line_size) == 0) { _vals.cue_size_mode[0] = val;      _is_loaded = true; }
         else if (memcmp(prop, "cue_sm_b", line_size) == 0) { _vals.cue_size_mode[1] = val;      _is_loaded = true; }
         else if (memcmp(prop, "grt_mx_a", line_size) == 0) { _vals.grit_mix[0] = val * .1f;     _is_loaded = true; }

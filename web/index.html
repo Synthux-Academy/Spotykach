@@ -480,6 +480,10 @@ const SETTINGS = [
   { label: "MIDI Start/Stop", keys: ["mid_ps_a", "mid_ps_b"], control: "check", text: "Starts and stops the deck" },
   { label: "Slice mode", keys: ["slc_mn_a", "slc_mn_b"], control: "check", text: "Monophonic" },
   {
+    label: "Recording", keys: ["rec_nw_a", "rec_nw_b"], control: "check", text: "Starts right away",
+    sub: "Reel and Drift. Off: recording starts when the input is heard.",
+  },
+  {
     label: "Size and cue points", keys: ["cue_sm_a", "cue_sm_b"], control: "segmented",
     options: [[CUE_SIZE_MODE.ignore, "Ignore"], [CUE_SIZE_MODE.snap, "Snap"], [CUE_SIZE_MODE.free, "Free"]],
     sub: "Snap: Size snaps to cue points, Alt+Size moves freely. Free: Size moves freely, Alt+Size snaps.",

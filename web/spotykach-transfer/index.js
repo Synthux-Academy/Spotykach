@@ -401,6 +401,8 @@ export const CONFIG_KEYS = Object.freeze({
   pre_load: { min: 0, max: 1, default: 1 },   // load the recent files on power-on
   slc_mn_a: { min: 0, max: 1, default: 0 },   // deck A slice mode is monophonic
   slc_mn_b: { min: 0, max: 1, default: 0 },
+  rec_nw_a: { min: 0, max: 1, default: 0 },   // deck A recording starts right away, not when the input is heard
+  rec_nw_b: { min: 0, max: 1, default: 0 },
   cue_sm_a: { min: 0, max: 2, default: 0 },   // deck A Size and cue points, see CUE_SIZE_MODE
   cue_sm_b: { min: 0, max: 2, default: 0 },
   grt_mx_a: { min: 0, max: 10, default: 3 },  // deck A initial Grit mix, tenths
