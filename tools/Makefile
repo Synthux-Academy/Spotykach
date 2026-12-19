@@ -36,3 +36,13 @@ clean:
 	rm -rf $(BUILD)
 
 .PHONY: test golden clean
+
+$(BUILD)/overdub_reverse: overdub_reverse.cpp $(SRC_DIR)/core/buffer.cpp $(SRC_DIR)/core/hann.cpp $(wildcard $(SRC_DIR)/core/*.h)
+	@mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) $(filter %.cpp,$^) -o $@
+
+.PHONY: test-reverse
+test-reverse: $(BUILD)/overdub_reverse
+	./$<
+
+test: test-reverse
