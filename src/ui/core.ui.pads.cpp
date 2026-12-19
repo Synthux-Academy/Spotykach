@@ -109,6 +109,9 @@ void CoreUI::_on_pad_touch(Hardware::Pad pad)
             if (_calibrator.phase() == Calibrator::Phase::calibrating) {
                 _calibrator.collect();
             }
+            else {
+                _touched.set(Spot);
+            }
             break;
 
         default: break;
@@ -151,6 +154,11 @@ void CoreUI::_on_pad_release(Hardware::Pad pad)
             _touched.reset(GritB);
             _core.deck(Deck::B).fx().set_grit_on(false);
             _changing_value_id[Deck::B] = 0;
+            break;
+
+        case P::Spot:
+            _touched.reset(Spot);
+            _reset_changing_value_id();
             break;
 
         case P::Alt: 

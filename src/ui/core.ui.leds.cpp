@@ -220,6 +220,24 @@ void CoreUI::_draw_play(const Deck::Ref ref, const bool blink)
     _led[revId].off();
 
     auto& storage = _storage.of(ref);
+    auto opposite = deck.voxs().grain_direction().take_opposite();
+    if (deck.mode() == Mode::Drift && deck.is_generating() && storage.is_idle()
+        && !deck.is_armed() && !deck.is_recording()) {
+        static constexpr uint32_t kFadeMs = 64;
+        auto now = System::GetNow();
+        if (opposite) {
+            _opposite_start[ref] = now;
+            _opposite_lit.set(ref);
+        }
+        auto age = now - _opposite_start[ref];
+        if (age >= kFadeMs) _opposite_lit.reset(ref);
+        if (_opposite_lit.test(ref)) {
+            _led[deck.is_reverse() ? playId : revId].on(kWhite, 1.f - float(age) / kFadeMs);
+        }
+    }
+    else {
+        _opposite_lit.reset(ref);
+    }
     if (storage.is_selecting()) {
         if (_touched.test(Alt)) {
             if (storage.can_load()) _led[revId].on(kTapeColor[storage.selected_tape_idx()]);
@@ -318,6 +336,33 @@ void CoreUI::_draw_ring(const Deck::Ref ref)
         }
         ring.set_hex_color(color);
         ring.set_segment(0.f, _storage.of(ref).progress());
+        ring.set_updated();
+        return;
+    }
+    if (_pitch_target(ref) == PitchTarget::Direction) {
+        auto count = Hardware::kNumLedsPerRing;
+        auto target = deck.voxs().grain_direction().follow();
+        auto follow = std::round(target * count);
+        for (auto i = 0; i < count; i++) {
+            ring.set_point_hex_color(i < follow ? kDriftColor : kWhite);
+            ring.set_point(i, .5f);
+        }
+        const auto& pickup = _direction_pickup[ref];
+        if (!pickup.is_tracking()) {
+            auto position = pickup.position();
+            const int knob = std::round(position * (count - 1));
+            int goal = std::round(target * (count - 1));
+            // Pickup tolerance can be narrower than one LED.
+            if (goal == knob) goal += target > position ? 1 : -1;
+            ring.set_brightness(_led_breathe_brightness * .6f);
+            ring.set_hex_color(kRed);
+            ring.set_segment(float(std::min(goal, knob)) / count,
+                             float(std::max(goal, knob)) / count, true);
+            ring.set_point_hex_color(kRed);
+            ring.set_point(knob, 1.f);
+            ring.set_point_hex_color(kWhite);
+            ring.set_point(goal, 1.f);
+        }
         ring.set_updated();
         return;
     }
