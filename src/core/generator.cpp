@@ -32,10 +32,11 @@ void Generator::init(Buffer* buffer, size_t* cue_points)
 {
   _buffer = buffer;
   _cue_points = cue_points;
+  _grain_direction.seed(ref);
   uint8_t cnt = 0;
   for (auto& v: _voxs) {
     v.ref = ref;
-    v.init(buffer, cnt);
+    v.init(buffer, cnt, _grain_direction);
     cnt ++;
   }
   reset_start_offset();
