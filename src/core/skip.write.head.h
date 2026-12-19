@@ -23,6 +23,8 @@ struct SkipRequest {
 
 inline static void skip_write_head_fwd(SkipRequest r)
 {
+    if (r.inc == 1.f) return;
+
     /* wrapped read head */
     auto rh = r.rh->integral() % r.rs;
 
@@ -32,9 +34,9 @@ inline static void skip_write_head_fwd(SkipRequest r)
     /* overtaking */
     if (r.inc > 1.f) {
         if (wh < rh) wh += r.rs;
-        auto ws = static_cast<size_t>((wh - rh) / (r.inc - 1.f));
+        auto ws = (wh - rh) / (r.inc - 1.f);
         if (ws >= kMinimumWindowSize) {
-            *r.ws = std::min(ws, kDefaultWindowSize);
+            *r.ws = static_cast<size_t>(std::min(ws, float(kDefaultWindowSize)));
         }
         else {
             wh = r.ls > r.wh ? r.wh + r.rs : r.wh;
@@ -49,9 +51,9 @@ inline static void skip_write_head_fwd(SkipRequest r)
     /* lagging */
     else {
         if (wh > rh) wh -= r.rs;
-        auto ws = static_cast<size_t>((rh - wh) / (1.f - r.inc));
+        auto ws = (rh - wh) / (1.f - r.inc);
         if (ws >= kMinimumWindowSize) {
-            *r.ws = std::min(ws, kDefaultWindowSize);
+            *r.ws = static_cast<size_t>(std::min(ws, float(kDefaultWindowSize)));
         }
         else {
             wh = r.ls > r.wh ? r.wh + r.rs : r.wh;
