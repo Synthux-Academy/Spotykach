@@ -16,6 +16,16 @@ $(BUILD)/render_grains: render_grains.cpp $(ENGINE) $(wildcard $(SRC_DIR)/core/*
 	@mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) render_grains.cpp $(ENGINE) -o $@
 
+$(BUILD)/overdub_forward: overdub_forward.cpp $(wildcard $(SRC_DIR)/core/*.h)
+	@mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) -fsanitize=float-divide-by-zero,float-cast-overflow -fno-sanitize-recover=all $(filter %.cpp,$^) -o $@
+
+.PHONY: test-forward
+test-forward: $(BUILD)/overdub_forward
+	./$<
+
+test: test-forward
+
 test: $(BUILD)/render_grains
 	./$(BUILD)/render_grains golden check
 
