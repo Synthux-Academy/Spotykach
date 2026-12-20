@@ -83,7 +83,8 @@ public:
     bool is_key_sub_quarter() const { return _key_tick_interval < k1_4; }
     bool is_key_at_quarter() const { return _key_tick_interval == k1_4; }
 
-    void tick(const bool external_tick);
+    // Once per audio block, with the number of external clock pulses received in it.
+    void tick(const uint8_t pulses);
     
     void set_on_quarter(std::function<void(const bool)> on_quarter) { _on_quarter = on_quarter; }
     void set_on_clock_out(std::function<void()> on_clock_out) { _on_clock_out = on_clock_out; }

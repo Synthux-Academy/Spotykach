@@ -24,18 +24,38 @@
 
 #pragma once
 
+#include <algorithm>
+#include <stdint.h>
 #include "nocopy.h"
 
 namespace bleeptools {
 
+// Rising half of a Hann window (sin^2), as a table with linear interpolation.
+// point() is inline and win() returns a plain static member: both are called
+// per grain per sample, an out-of-line call or a function-local static guard
+// there is measurable.
 class Hann {
 public:
-    static Hann& win() {
-        static Hann instance;
-        return instance;
+    static constexpr uint32_t kCurveSize = 192;
+
+    static Hann& win() { return _instance; }
+
+    float point(const float norm_pos) const {
+        auto pos = (kCurveSize - 1) * norm_pos;
+        auto int_pos = static_cast<uint32_t>(pos);
+        auto frac = pos - static_cast<float>(int_pos);
+        auto n_pos = int_pos + 1;
+        if (n_pos >= kCurveSize) n_pos = kCurveSize - 1;
+        auto v = _curve[int_pos];
+        auto n = _curve[n_pos];
+        return std::clamp(v + frac * (n - v), 0.f, 1.f);
     }
 
-    float point(const float norm_pos) const;
+private:
+    Hann();
+
+    static Hann _instance;
+    static float _curve[kCurveSize];
 };
 
 };

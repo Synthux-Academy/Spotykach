@@ -29,14 +29,18 @@ void Driver::init(const float sample_rate, const float buffer_size)
 {
     _reset_timer.Init();
 
-    _clock.init(2000, kPPQNIntern); //2000 mks => 500Hz (see app.cpp)
+    // tick(false) is called once per audio block (see CoreUI::tick()), so the
+    // update interval is one block. Units of 1/16 sample keep it exact for
+    // any block size and give enough tempo precision.
+    const auto sr = static_cast<uint32_t>(sample_rate);
+    const auto bs = static_cast<uint32_t>(buffer_size);
+    _clock.init(16 * bs, kPPQNIntern, 16 * sr);
     _clock.set_ppqn_in(Source::ts4);
 
-    using namespace std::placeholders;
-
-    auto on_clock = std::bind(&Driver::_on_clock_tick, this, _1);
     _clock.set_tempo(_tempo.bpm());
-    _clock.set_on_tick(on_clock);
+    _clock.set_on_tick([](void* context, bool aligned) {
+        static_cast<Driver*>(context)->_on_clock_tick(aligned);
+    }, this);
     _clock.run();
 };
 
@@ -59,28 +63,31 @@ void Driver::toggle_source()
     _reset_timer.Restart();
 }
 
-void Driver::tick(const bool external_tick) 
+void Driver::tick(const uint8_t pulses) 
 {
-    if (external_tick) {
+    // Called once per audio block. The pulses (if any) are delivered first, and
+    // the block's time step (tick(false)) is always counted: SynClock measures
+    // the time between pulses by counting tick(false) calls, so skipping it in
+    // a pulse block would read every period one block short (tempo too high).
+    for (uint8_t i = 0; i < pulses; ++i) {
         if (!_clock.is_running()) {
             _clock.run();
         }
         _reset_timer.Restart();
         _clock.tick(true);
     }
-    else {
-        // 1 second is chosen because the maximum expected interval between 
-        // ticks at 4PPQN = 60000 / 20bpm / 4PPQN = 750ms. If more - we consider
-        // there's no clock coming in.
-        if (_clock.external_clock() && _reset_timer.HasPassedMs(1000)) {
-            _clock.stop();
-            _divider_reset_counts(true);
-        }
-        else {
-            _clock.tick(false);
-            _clock.set_tempo(_tempo.bpm());
-        }
+
+    // 1 second is chosen because the maximum expected interval between 
+    // ticks at 4PPQN = 60000 / 20bpm / 4PPQN = 750ms. If more - we consider
+    // there's no clock coming in.
+    if (_clock.external_clock() && _reset_timer.HasPassedMs(1000)) {
+        _clock.stop();
+        _divider_reset_counts(true);
+        return;
     }
+
+    _clock.tick(false);
+    _clock.set_tempo(_tempo.bpm());
 };
 
 void Driver::toggle_play(Deck::Ref deck) {    

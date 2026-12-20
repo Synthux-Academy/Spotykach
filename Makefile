@@ -1,6 +1,8 @@
 # Config Options
 # DEBUG=1
 
+# FAST_MATH=0
+
 ifeq ($(DEBUG), 1)
 C_DEFS += -DINFS_LOG=1
 endif
@@ -26,7 +28,10 @@ USB_TRANSFER_DIR = lib/usb-transfer/cpp
 
 C_INCLUDES = -Isrc/ -Ilib/ -I$(USB_TRANSFER_DIR) \
 	-I$(LIBDAISY_DIR)/Middlewares/Patched/ST/STM32_USB_Device_Library/Class/CDC/Inc
-C_USR_FLAGS = -ffast-math -funroll-loops
+# libDaisy reads C_USER_FLAGS (C and C++). FAST_MATH=0 builds without, to compare.
+ifneq ($(FAST_MATH), 0)
+C_USER_FLAGS += -ffast-math -funroll-loops
+endif
 C_DEFS += -DINFS_LOG_TARGET=daisy::LOGGER_EXTERNAL
 
 # Bare-metal firmware has no OS loader enforcing W^X on ELF program
@@ -55,3 +60,9 @@ libs:
 clean-libs:
 	cd $(LIBDAISY_DIR) && $(MAKE) clean
 	cd $(DAISYSP_DIR) && $(MAKE) clean
+
+# Golden-render test of the grain engine, on the computer (see tools/render_grains.cpp)
+test:
+	$(MAKE) -C tools test
+
+.PHONY: test

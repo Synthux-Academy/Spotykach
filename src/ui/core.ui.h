@@ -270,6 +270,7 @@ private:
     bool _clock_led_on;
     bool _clock_source_changed;
     bool _tap_was_tapped;
+    bool _is_playing;
 };
 
 };

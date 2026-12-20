@@ -3,6 +3,7 @@
 #include <functional>
 
 #include "expose.h"
+#include "governor.h"
 
 using namespace spotykach;
 
@@ -25,9 +26,11 @@ _pending_mode        { Mode::None },
 _target_mode         { Mode::None },
 _is_armed            { false },
 _is_play_queued      { false },
+_is_record_clocked   { false },
 _is_record_queued    { false },
 _is_playing          { false },
-_adjust_count        { false }
+_adjust_count        { false },
+_is_cut_queued        { false }
 {};
 void Deck::init(const Params p) 
 {
@@ -59,6 +62,8 @@ void Deck::init(const Params p)
 
     auto on_event_off = std::bind(&Deck::_on_dispatcher_event_off, this, _1);
     _dispatcher.set_on_event_off(on_event_off);
+
+    _dispatcher.set_is_sounding([this](const uint8_t idx) { return _generator.is_playing_at(idx); });
 };
 
 // Commands /////////////////////////////////////
@@ -148,7 +153,9 @@ void Deck::_set_mode(const Mode new_mode)
             break;
         
         case Mode::Drift:
-            _dispatcher.set_mode(DispatcherMode::Mono);
+            /* One voice: a retrigger fades it out and restarts it, so the
+               grain budget covers one voice, not the 2-3 of a crossfade. */
+            _dispatcher.set_mode(DispatcherMode::Single);
             g.set_mode(Vox::Mode::Spread);
             g.set_speed_mode(SpeedMode::Tape);
             g.apply_speed();
@@ -171,13 +178,13 @@ void Deck::toggle_recording()
     else if (is_playing()) { // playing, not recording -> go to overdub
         _is_armed = true;
         switch (_mode) {
-            case Mode::Slice: _is_record_queued = true; break;
-            default: _start_recording();
+            case Mode::Slice: _is_record_clocked = true; break;
+            default: _is_record_queued = true; // picked up in process_in
         }
     }
     else if (is_recording()) { //recording, not playing -> cut and go to overdub
         switch (_mode) {
-            case Mode::Slice: _is_record_queued = true; break; // on next quarter, see _clock_recording
+            case Mode::Slice: _is_record_clocked = true; break; // on next quarter, see _clock_recording
             default: _is_cut_queued = true;
         }
     }
@@ -197,9 +204,12 @@ void Deck::_set_buf_armed(const bool on)
         _buffer.clear();
         _generator.clear_cue();
         switch (_mode) {
-            case Mode::Reel: _detector.set_armed(true); break;
-            case Mode::Slice: _is_record_queued = true; break;
-            case Mode::Drift: _detector.set_armed(true); break;
+            case Mode::Reel:
+            case Mode::Drift:
+                if (Config::dynamic().is_rec_immediate(ref)) _is_record_queued = true;
+                else _detector.set_armed(true);
+                break;
+            case Mode::Slice: _is_record_clocked = true; break;
             case Mode::None: break;
         }
     }
@@ -213,15 +223,15 @@ void Deck::_clock_recording()
         if (!is_armed()) {
             _stop_recording();
         }
-        else if (_is_record_queued) {
-            _is_record_queued = false;
+        else if (_is_record_clocked) {
+            _is_record_clocked = false;
             _is_cut_queued = true;
             make_grid();
         }    
     }
-    else if (_is_record_queued) {
-        _is_record_queued = false;
-        _buffer.set_recording(true);
+    else if (_is_record_clocked) {
+        _is_record_clocked = false;
+        _is_record_queued = true; // picked up in process_in
     }
 };
 void Deck::_start_recording() 
@@ -281,7 +291,7 @@ void Deck::tick(const bool common_tick, const bool is_key)
         if (_mode == Mode::Slice) {
             hold = Config::dynamic().is_slice_mono(ref) || (_track.is_empty() && common_tick);
         }
-        _dispatcher.event_on(e, hold);
+        _event_on(e, hold);
     }
 }
 
@@ -404,8 +414,13 @@ void Deck::process_in(const float in0, const float in1)
     if (_detector.is_active()) {
         _detector.process(in0, in1, src0, src1);
         if (_detector.is_open()) {
-            _start_recording();
+            _is_record_queued = true;
         }
+    }
+
+    if (_is_record_queued) {
+        _is_record_queued = false;
+        _start_recording();
     }
 
     _buffer.write(src0, src1);
@@ -457,7 +472,7 @@ void Deck::_trigger(const Event* event)
     if (_mode == Mode::Slice && is_mono) {
         _loop_tick_count = 0;
     }   
-    _dispatcher.event_on(event, _mode != Mode::Slice || is_mono);
+    _event_on(event, _mode != Mode::Slice || is_mono);
 };
 void Deck::_clear_sequence() {
     _track.disarm(true);
@@ -478,10 +493,17 @@ void Deck::_on_vox_stop(const uint8_t vox_idx)
         _dispatch();
     }
 };
+void Deck::_event_on(const Event* event, const bool hold)
+{
+    /* Under load, polyphony doesn't grow past the old 3 voices: a new event
+       takes over the oldest sounding voice instead of starting a fourth. */
+    _dispatcher.set_sounding_limit(governor.allows_new() ? Generator::kVoxCount : Generator::kLoadedVoxCount);
+    _dispatcher.event_on(event, hold);
+}
 void Deck::_dispatch()
 {
     auto e = make_event();
-    _dispatcher.event_on(&e, true);
+    _event_on(&e, true);
 }
 void Deck::_on_dispatcher_event_on(const uint8_t vox_idx, const Event* event) 
 {

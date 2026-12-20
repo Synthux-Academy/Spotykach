@@ -10,7 +10,10 @@ namespace spotykach {
 
 enum class DispatcherMode: uint8_t {
     Mono,
-    Poly
+    Poly,
+    /* Only voice 0. A retrigger releases it and takes it back: the voice
+       fades out and restarts, so one voice's grains play at a time. */
+    Single
 };
 
 template<uint8_t max_vox_count>
@@ -18,6 +21,7 @@ class Dispatcher {
 public:
     Dispatcher():
     _mode           { DispatcherMode::Mono },
+    _sounding_limit { max_vox_count },
     _note_on_count  { 0 },
     _holding_index  { kNone }
     {
@@ -51,6 +55,17 @@ public:
 
     void set_mode(const DispatcherMode mode) {
         _mode = mode;
+    }
+
+    /* At most this many voices sounding: past it, a new event takes the
+       oldest sounding voice (it fades out and restarts) instead of a silent
+       one. For the load limit, see Deck::_event_on. */
+    void set_sounding_limit(const uint8_t limit) {
+        _sounding_limit = limit;
+    }
+
+    void set_is_sounding(std::function<bool(const uint8_t)> is_sounding) {
+        _is_sounding = is_sounding;
     }
 
     bool is_note_on(const uint8_t note) {
@@ -94,6 +109,13 @@ private:
 
         if (hold) release_holding();
 
+        if (_mode == DispatcherMode::Single) {
+            vox.index = 0;
+            vox.retrigger = true;
+            if (hold) _holding_index = 0;
+            return vox;
+        }
+
         // Find free voice enumerating in the queue order
         for (i = 0; i < max_vox_count; i++) {
             if (!_active[_queue[i]]) {
@@ -121,6 +143,25 @@ private:
                 queue_idx = 0;
             }
             vox_idx = _queue[queue_idx];
+        }
+
+        // Over the sounding limit, don't start another voice: take the
+        // oldest sounding one instead (not the held one).
+        if (_sounding_limit < max_vox_count && _is_sounding && !_is_sounding(vox_idx)) {
+            uint8_t sounding = 0;
+            for (i = 0; i < max_vox_count; i++) {
+                if (_is_sounding(i)) sounding ++;
+            }
+            if (sounding >= _sounding_limit) {
+                for (i = 0; i < max_vox_count; i++) {
+                    auto idx = _queue[i];
+                    if (idx != _holding_index && _is_sounding(idx)) {
+                        queue_idx = i;
+                        vox_idx = idx;
+                        break;
+                    }
+                }
+            }
         }
 
         //Hold the voice if needed
@@ -163,6 +204,7 @@ private:
 
     std::function<void(const uint8_t, const Event*)> _on_event_on;
     std::function<void(const uint8_t)> _on_event_off;
+    std::function<bool(const uint8_t)> _is_sounding;
 
     std::array<bool, max_vox_count> _active;
     std::array<const Event*, max_vox_count> _events;
@@ -170,6 +212,7 @@ private:
 
     DispatcherMode _mode;
 
+    uint8_t _sounding_limit;
     uint8_t _note_on_count;
     uint8_t _holding_index;
     };
