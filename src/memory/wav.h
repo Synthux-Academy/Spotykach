@@ -59,7 +59,6 @@ struct WavInfo {
     uint16_t bits_per_sample;
     uint32_t data_offset;   // first byte of audio
     uint32_t data_size;     // as declared by the "data" chunk
-    uint16_t cue_count;     // cue points found before "data"
     uint8_t  name_length;   // LIST/INFO/INAM, without trailing NULs
     char     name[64];
 };
@@ -69,6 +68,3 @@ Parses chunks up to and including the "data" header.
 Returns false if it's not a RIFF/WAVE or "fmt "/"data" are missing in the bytes.
 */
 bool wav_info(const uint8_t* in_bytes, const uint32_t size, WavInfo& out_info);
-
-/* Number of cue points in the "cue " chunk found among the chunks in the bytes, 0 if none. */
-uint16_t wav_cue_count(const uint8_t* in_bytes, const uint32_t size);

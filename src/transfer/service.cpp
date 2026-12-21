@@ -247,15 +247,26 @@ size_t Service::_list_entry(const uint8_t tape, const uint8_t slot, uint8_t* out
         flags |= kSlotParsed;
         if (is_loadable(info)) flags |= kSlotLoadable;
 
-        auto cue_count = info.cue_count;
+        // Counted the way the loader does it (Card::read_audio), so tags and duplicates don't show up
+        static size_t cue_points[kMaxSlicePointCount];
+        uint16_t cue_count = 0;
+        WavHeader hdr;
+        size_t hdr_size = 0;
+        wav_header(buf, cue_points, got, hdr, hdr_size, &cue_count, _max_frames * 8);
+
+        uint32_t frames = info.block_align ? info.data_size / info.block_align : 0;
+        uint32_t stored_frames = info.block_align ? (file_size - info.data_offset) / info.block_align : 0;
+        auto loaded_frames = std::min({ frames, stored_frames, _max_frames });
         uint64_t data_end = (uint64_t)info.data_offset + info.data_size + (info.data_size % 2);
         uint8_t* tail;
         size_t tail_size;
         if (data_end < file_size && _card->read_at(data_end, tail, tail_size)) {
-            cue_count = std::max(cue_count, wav_cue_count(tail, tail_size));
+            find_cue_points(tail, cue_points, &cue_count, loaded_frames, tail_size);
         }
+        cue_count = finalize_cue_points(cue_points, cue_count, loaded_frames);
+        if (cue_count > 0) cue_count--; // the end slice is not a cue point
 
-        put_u32(&out[8], info.block_align ? info.data_size / info.block_align : 0);
+        put_u32(&out[8], frames);
         put_u32(&out[12], info.sample_rate);
         put_u16(&out[16], cue_count);
         out[18] = std::min(info.channels, (uint16_t)255);
