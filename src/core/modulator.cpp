@@ -59,6 +59,13 @@ void Modulator::set_amp_norm(const float norm_val)
     _lfo.set_glow(norm_val);
 }
 
+void Modulator::set_chance_norm(const float norm_val)
+{
+    // The pot doesn't always reach 0 and 1, so the outer 2 % at each end count as never and always.
+    static constexpr float kDeadZone = .02f;
+    _lfo.set_chance(std::clamp((norm_val - kDeadZone) / (1.f - 2.f * kDeadZone), 0.f, 1.f));
+}
+
 void Modulator::follow(const float in) 
 {
     if (_type == Type::Follow) {
