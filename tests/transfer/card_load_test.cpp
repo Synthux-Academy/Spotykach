@@ -1,6 +1,7 @@
 // Loads WAVs whose audio starts at every alignment (and with a NaN, an Inf and
 // 255 cue points) through Card::init_read_audio/read_audio, with fatfs_stub.cpp
 // flagging every read the SD DMA couldn't do.
+#include <algorithm>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -9,6 +10,7 @@
 #include "usbd_cdc.h"
 #include "hw/card.h"
 #include "core/config.h"
+#include "memory/wav.h"
 
 extern std::string g_root;
 extern int g_dma_violations;
@@ -21,6 +23,30 @@ static void u32(std::vector<uint8_t>& v, uint32_t x) { for (int i = 0; i < 4; i+
 static void u16(std::vector<uint8_t>& v, uint16_t x) { v.push_back(x); v.push_back(x >> 8); }
 static void id(std::vector<uint8_t>& v, const char* s) { v.insert(v.end(), s, s + 4); }
 
+// Points as read from a file (sorted) -> slice points for 48000 frames of audio
+static int check_cues(const char* name, std::vector<size_t> in, const std::vector<size_t>& want)
+{
+    static size_t points[spotykach::kMaxSlicePointCount];
+    std::copy(in.begin(), in.end(), points);
+    auto count = finalize_cue_points(points, in.size(), 48000);
+    bool ok = std::vector<size_t>(points, points + count) == want;
+    printf("%s cues: %s\n", ok ? "ok  " : "FAIL", name);
+    return !ok;
+}
+
+static int check_all_cues()
+{
+    return check_cues("none", {}, {})
+        + check_cues("lone tag at 0", { 0 }, {})
+        + check_cues("lone in the middle", { 24000 }, {})
+        + check_cues("tag at 0 and a marker", { 0, 24000 }, { 0, 24000, 48000 })
+        + check_cues("duplicates", { 0, 0, 24000, 24000 }, { 0, 24000, 48000 })
+        + check_cues("duplicates only", { 0, 0 }, {})
+        + check_cues("47 frames apart", { 0, 24000, 24047 }, { 0, 24000, 48000 })
+        + check_cues("48 frames apart", { 0, 24000, 24048 }, { 0, 24000, 24048, 48000 })
+        + check_cues("at, past and just before the end", { 0, 24000, 47953, 48000, 50000 }, { 0, 24000, 48000 });
+}
+
 int main(int argc, char** argv)
 {
     if (argc < 2) return 2;
@@ -32,7 +58,7 @@ int main(int argc, char** argv)
     static float body[100000 * 2];
     static size_t cues[spotykach::kMaxSlicePointCount];
     const uint32_t frames = 100000;
-    int failures = 0;
+    int failures = check_all_cues();
 
     for (int pad = 0; pad < 8; pad += 2) { // a JUNK chunk shifts the audio by 2 bytes per step
         std::vector<uint8_t> f;

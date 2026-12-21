@@ -83,6 +83,21 @@ void find_cue_points(
     }
 };
 
+uint16_t finalize_cue_points(size_t* points, const uint16_t count, const size_t audio_size)
+{
+    uint16_t kept = 0;
+    for (uint16_t i = 0; i < count; ++i) {
+        auto point = points[i];
+        if (point + spotykach::kMinCuePointDistance > audio_size) break; // sorted, the rest is further
+        if (kept > 0 && point - points[kept - 1] < spotykach::kMinCuePointDistance) continue;
+        points[kept++] = point;
+    }
+    // A single point is often not a marker but a tag at 0, e.g. "Tempo: 120.0" by Logic Pro.
+    if (kept < 2) return 0;
+    if (kept < spotykach::kMaxSlicePointCount) points[kept++] = audio_size;
+    return kept;
+}
+
 bool wav_header(
     uint8_t* in_bytes, 
     size_t* out_cue_points, 

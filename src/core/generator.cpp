@@ -122,7 +122,7 @@ void Generator::apply_dimensions()
   
   using CSM = Config::CueSizeMode;
   auto mode = Config::dynamic().cue_size_mode(ref);
-  if (mode != CSM::ignore && _cue_points_count > 1) { /* pre-sliced */
+  if (mode != CSM::ignore && _cue_points_count > 1) { /* pre-sliced. at least 2 points. */
     auto last_idx = size_t(_cue_points_count - 1);
     auto start_idx = static_cast<size_t>(std::round(norm_start * (last_idx - 1)));
     start_idx += _offset;

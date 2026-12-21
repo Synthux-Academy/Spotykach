@@ -43,6 +43,14 @@ void find_cue_points(
     const uint32_t cue_limit,
     const uint32_t size);
 
+/*
+Turns sorted cue points into slice points, in place. Drops points past the audio end
+and those closer than kMinCuePointDistance to the previous one or to the end, then
+appends the end slice. audio_size is in frames. Returns the new count, 0 if fewer
+than two points are left: slicing makes no sense then.
+*/
+uint16_t finalize_cue_points(size_t* points, const uint16_t count, const size_t audio_size);
+
 struct WavInfo {
     uint16_t audio_format;
     uint16_t channels;

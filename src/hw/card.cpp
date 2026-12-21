@@ -113,7 +113,7 @@ void Card::read_audio()
     if (_state != State::read_audio) {
         return;
     }
-    
+
     uint8_t* data;
     size_t size;
     bool eof;
@@ -142,11 +142,7 @@ void Card::read_audio()
                 size
             );
         }
-        auto count = *_slice_count;
-        if (count > 0 && count < kMaxSlicePointCount && _slices[count - 1] < _size_read_audio) {
-            _slices[count] = _size_read_audio;
-            *_slice_count += 1;
-        }
+        *_slice_count = finalize_cue_points(_slices, *_slice_count, _size_read_audio);
         _notify_finish_processing = true;
         _state = State::idle;
         _close_file();
