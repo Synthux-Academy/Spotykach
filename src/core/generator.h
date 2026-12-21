@@ -66,7 +66,9 @@ public:
   void set_speed(float);
   void apply_speed() { set_speed(_norm_pitch_speed); }
 
-  bool has_cue() const { return _cue_points_count || _snap_to_cue; }
+  /* Sliced by the cue points from the file. Takes at least 2: a slice start and the end. */
+  bool is_pre_sliced() const { return _cue_points_count > 1; }
+  bool has_cue() const { return is_pre_sliced() || _snap_to_cue; }
   void auto_cue(const size_t slice_size, const size_t slice_count);
   void clear_cue();
   void set_snap_to_cue(const bool value) { _snap_to_cue = value; }
@@ -135,7 +137,6 @@ private:
   size_t* _cue_points;
   uint16_t _cue_points_count;
   uint8_t _cue_size_delta;
-  bool    _is_auto_cue;
   bool    _snap_to_cue;
 
   uint8_t _offset;

@@ -60,11 +60,17 @@ int main(int argc, char** argv)
     const uint32_t frames = 100000;
     int failures = check_all_cues();
 
+    for (bool cues_first: { false, true })
     for (int pad = 0; pad < 8; pad += 2) { // a JUNK chunk shifts the audio by 2 bytes per step
         std::vector<uint8_t> f;
         id(f, "RIFF"); u32(f, 0); id(f, "WAVE");
         id(f, "fmt "); u32(f, 16); u16(f, 3); u16(f, 2); u32(f, 48000); u32(f, 384000); u16(f, 8); u16(f, 32);
         id(f, "JUNK"); u32(f, pad); f.insert(f.end(), pad, 0);
+        auto add_cues = [&f]() {
+            id(f, "cue "); u32(f, 4 + 255 * 24); u32(f, 255);
+            for (int i = 0; i < 255; i++) { u32(f, i + 1); u32(f, i * 300); id(f, "data"); u32(f, 0); u32(f, 0); u32(f, i * 300); }
+        };
+        if (cues_first) add_cues();
         id(f, "data"); u32(f, frames * 8);
         size_t data_at = f.size();
         for (uint32_t i = 0; i < frames * 2; i++) {
@@ -76,8 +82,7 @@ int main(int argc, char** argv)
         float nan = NAN, inf = INFINITY;
         memcpy(&f[data_at + 8 * 1000], &nan, 4);
         memcpy(&f[data_at + 8 * 2000 + 4], &inf, 4);
-        id(f, "cue "); u32(f, 4 + 255 * 24); u32(f, 255);
-        for (int i = 0; i < 255; i++) { u32(f, i + 1); u32(f, i * 300); id(f, "data"); u32(f, 0); u32(f, 0); u32(f, i * 300); }
+        if (!cues_first) add_cues();
         uint32_t riff = f.size() - 8;
         memcpy(&f[4], &riff, 4);
         FILE* out = fopen((g_root + "/SK/G/3.wav").c_str(), "wb");
@@ -100,16 +105,20 @@ int main(int argc, char** argv)
         ad.cue_count = &count;
         g_dma_violations = 0;
         card.init_read_audio(ad);
-        while (card.state() == spotykach::Card::State::read_audio) card.read_audio();
+        bool hidden = true; // the count must stay 0 until the load is complete
+        while (card.state() == spotykach::Card::State::read_audio) {
+            hidden = hidden && count == 0;
+            card.read_audio();
+        }
 
         bool samples_ok = true;
         for (uint32_t i = 0; i < frames * 2 && samples_ok; i++) {
             float want = (i == 2000 || i == 4001) ? 0.f : (float)i; // NaN/Inf replaced with silence
             samples_ok = body[i] == want;
         }
-        bool ok = samples_ok && count == 256 && cues[254] == 254 * 300 && cues[255] == frames && g_dma_violations == 0;
-        printf("%s audio at %zu (mod 4 = %zu): samples %s, %u slices, DMA violations %d\n",
-               ok ? "ok  " : "FAIL", data_at, data_at % 4, samples_ok ? "ok" : "wrong", count, g_dma_violations);
+        bool ok = samples_ok && hidden && count == 256 && cues[254] == 254 * 300 && cues[255] == frames && g_dma_violations == 0;
+        printf("%s audio at %zu (mod 4 = %zu): samples %s, %u slices%s, DMA violations %d\n",
+               ok ? "ok  " : "FAIL", data_at, data_at % 4, samples_ok ? "ok" : "wrong", count, hidden ? "" : " (count visible while loading)", g_dma_violations);
         failures += !ok;
     }
     return failures ? 1 : 0;

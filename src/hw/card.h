@@ -110,6 +110,7 @@ class Card
     size_t    _size_read_audio;
     size_t    _scrubbed;
     uint16_t* _slice_count;
+    uint16_t _raw_cue_count = 0; // as read from the file, published to _slice_count when finalized
 
     bool _notify_finish_processing;
     bool _is_file_open;
