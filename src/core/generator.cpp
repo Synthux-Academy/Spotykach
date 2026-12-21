@@ -18,7 +18,6 @@ _norm_start        { 0.f },
 _norm_start_offset { 0.f },
 _norm_size         { 1.f },
 _norm_size_offset  { 0.f },
-_is_auto_cue       { false },
 _snap_to_cue       { false },
 _increment         { 1.f },
 _target_increment  { 1.f },
@@ -82,9 +81,8 @@ float Generator::norm_size() const {
     if (_buffer->is_empty()) return 0.f;
     return _abs_size / _buffer->rec_size();
 }
-void Generator::set_size(float norm, const bool alt) 
+void Generator::set_size(const float norm, const bool alt) 
 {
-  if (!_is_auto_cue && !_cue_points_count) norm *= norm;
   _norm_size = norm;
   _alt_size = alt;
 }
@@ -110,7 +108,10 @@ void Generator::apply_dimensions()
   while (norm_start > 1.f) norm_start -= 1.f;
   while (norm_start < 0.f) norm_start += 1.f;
   
-  auto norm_size = std::clamp((_norm_size + _norm_size_offset) * 1.05f, 0.f, 1.f);
+  /* Finer control over small sizes when not slicing. Applied here and not in set_size(),
+     as the mode and the cue points can change after the size was set. */
+  auto curved_size = has_cue() ? _norm_size : _norm_size * _norm_size;
+  auto norm_size = std::clamp((curved_size + _norm_size_offset) * 1.05f, 0.f, 1.f);
   auto buffer_size = _buffer->rec_size();
   auto abs_size = 0.f;
 
@@ -122,7 +123,7 @@ void Generator::apply_dimensions()
   
   using CSM = Config::CueSizeMode;
   auto mode = Config::dynamic().cue_size_mode(ref);
-  if (mode != CSM::ignore && _cue_points_count > 1) { /* pre-sliced */
+  if (mode != CSM::ignore && is_pre_sliced()) {
     auto last_idx = size_t(_cue_points_count - 1);
     auto start_idx = static_cast<size_t>(std::round(norm_start * (last_idx - 1)));
     start_idx += _offset;
@@ -189,13 +190,11 @@ void Generator::auto_cue(const size_t slice_size, const size_t slice_count)
 {
   _slice_size = slice_size;
   _auto_cue_max_idx = slice_count - 1;
-  _is_auto_cue = true;
 }
 void Generator::clear_cue()
 {
   std::memset(_cue_points, 0, sizeof(size_t) * kMaxSlicePointCount);
   _cue_points_count = 0;
-  _is_auto_cue = true;
 }
 
 void Generator::set_speed_mode(const SpeedMode mode) 
@@ -284,7 +283,7 @@ void Generator::trigger(const uint8_t vox_idx, const Event* event)
 {
   auto& v = _voxs[vox_idx];
 
-  if ((_cue_points_count || _snap_to_cue) && _offset_interval) {
+  if (has_cue() && _offset_interval) {
     if (++_offset_count >= _offset_interval) {
       _offset_count = 0;
       _offset += _cue_size_delta;

@@ -83,6 +83,21 @@ void find_cue_points(
     }
 };
 
+uint16_t finalize_cue_points(size_t* points, const uint16_t count, const size_t audio_size)
+{
+    uint16_t kept = 0;
+    for (uint16_t i = 0; i < count; ++i) {
+        auto point = points[i];
+        if (point + spotykach::kMinCuePointDistance > audio_size) break; // sorted, the rest is further
+        if (kept > 0 && point - points[kept - 1] < spotykach::kMinCuePointDistance) continue;
+        points[kept++] = point;
+    }
+    // A single point is often not a marker but a tag at 0, e.g. "Tempo: 120.0" by Logic Pro.
+    if (kept < 2) return 0;
+    if (kept < spotykach::kMaxSlicePointCount) points[kept++] = audio_size;
+    return kept;
+}
+
 bool wav_header(
     uint8_t* in_bytes, 
     size_t* out_cue_points, 
@@ -203,27 +218,9 @@ bool wav_info(const uint8_t* in_bytes, const uint32_t size, WavInfo& out_info)
         else if (check_id(in_bytes, cursor, "LIST") && body + 4 <= size && check_id(in_bytes, body, "INFO")) {
             read_info_name(in_bytes, body + 4, std::min(body + chunk_size, size), out_info);
         }
-        else if (check_id(in_bytes, cursor, "cue ") && body + 4 <= size) {
-            out_info.cue_count = std::min(read_val<uint32_t>(in_bytes, body), (uint32_t)UINT16_MAX);
-        }
         auto next = (uint64_t)body + chunk_size + (chunk_size % 2);
         if (next > size) break;
         cursor = next;
     }
     return false;
-}
-
-uint16_t wav_cue_count(const uint8_t* in_bytes, const uint32_t size)
-{
-    uint32_t cursor = 0;
-    while (cursor + 8 <= size) {
-        auto chunk_size = read_val<uint32_t>(in_bytes, cursor + 4);
-        if (check_id(in_bytes, cursor, "cue ") && cursor + 12 <= size) {
-            return std::min(read_val<uint32_t>(in_bytes, cursor + 8), (uint32_t)UINT16_MAX);
-        }
-        auto next = (uint64_t)cursor + 8 + chunk_size + (chunk_size % 2);
-        if (next > size) break;
-        cursor = next;
-    }
-    return 0;
 }

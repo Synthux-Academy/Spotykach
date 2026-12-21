@@ -134,6 +134,37 @@ test("hello, list, upload, download, delete", async () => {
   await device.stop();
 });
 
+test("list counts the cue points the device slices by", async () => {
+  const device = await startDevice();
+  const { left, right, frames } = testAudio(1);
+  const cases = [
+    [[], 0],
+    [[0], 0],                               // e.g. "Tempo: 120.0" by Logic Pro
+    [[24000], 0],
+    [[0, 24000], 2],
+    [[0, 0, 24000, 24010], 2],              // duplicate, too close
+    [[0, 24000, frames - 1, frames, 90000], 2], // at and past the end
+  ];
+  const dir = path.join(device.root, "SK", "B");
+  fs.mkdirSync(dir, { recursive: true });
+  for (const cuesFirst of [false, true]) {
+    cases.forEach(([cues], i) => {
+      let wav = Buffer.from(encodeWav({ left, right, cues }));
+      const { dataOffset, dataSize } = inspectWav(wav);
+      const data = wav.subarray(dataOffset - 8, dataOffset + dataSize);
+      if (cuesFirst) wav = Buffer.concat([wav.subarray(0, dataOffset - 8), wav.subarray(dataOffset + dataSize), data]);
+      fs.writeFileSync(path.join(dir, `${i + 1}.wav`), wav);
+    });
+    const slots = await device.link.list();
+    cases.forEach(([cues, want], i) => {
+      const entry = slots.find(s => s.tape === 0 && s.slot === i);
+      assert.ok(entry.flags & SLOT_LOADABLE);
+      assert.equal(entry.cues, want, `[${cues}], cues ${cuesFirst ? "before" : "after"} the audio`);
+    });
+  }
+  await device.stop();
+});
+
 test("readSlot reads ranges at any offset, e.g. the cue chunk after the audio, the device only aligned ones", async () => {
   const device = await startDevice();
   const { link } = device;

@@ -57,7 +57,7 @@ private:
 // STATIC CONFIG ///////////////////////////////////////////////
 // Firmware .....................................
 // MAJOR.MINOR.PATCH, update together with the release tag (v1.3.1 <-> "1.3.1")
-static constexpr const char* kFirmwareVersion = "1.4.2.b3";
+static constexpr const char* kFirmwareVersion = "1.4.2";
 
 // Clock ........................................
 static constexpr uint8_t kPPQNIntern = 48;
@@ -113,6 +113,8 @@ static constexpr float kDefaultFeedback = 0.95f; //-3db at -60...0dB scale
 static constexpr uint16_t kMaxSlicePointCount = 256;
 // One entry is reserved for the end slice appended after loading.
 static constexpr uint16_t kMaxFileCuePoints = kMaxSlicePointCount - 1;
+// Points closer than this to the previous one (or to the end) are dropped.
+static constexpr size_t kMinCuePointDistance = 48; // 1ms @ 48K
 
 // MIDI ..........................................
 enum CC: uint8_t {

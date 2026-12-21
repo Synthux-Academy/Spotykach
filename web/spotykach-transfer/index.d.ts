@@ -65,6 +65,7 @@ export interface SlotEntry {
   /** 0 when the header didn't parse */
   frames: number;
   sampleRate: number;
+  /** Cue points the device slices by, 0 if fewer than two are usable */
   cues: number;
   channels: number;
   bits: number;

@@ -169,7 +169,7 @@ If the page gets no reply within 3 s, it reports "device did not respond (old fi
 | file_size | u32 | bytes |
 | frames | u32 | `data` size ÷ `BytePerBloc`; 0 if not parsed |
 | sample_rate | u32 | for computing the duration of non-conforming files |
-| cue_count | u16 | number of cue points in the file (before or after `data`) |
+| cue_count | u16 | number of cue points the device slices by (from before or after `data`): without duplicates, points less than 1 ms apart or past the end; 0 if fewer than two are left, e.g. for Logic Pro's tempo tag. Firmware up to 1.4.1 sends the raw number in the file |
 | channels, bits | u8, u8 | |
 | name | name_len bytes | UTF-8 from `LIST/INFO/INAM` |
 

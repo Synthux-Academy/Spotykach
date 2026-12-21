@@ -25,6 +25,7 @@ void Card::init_read_audio(AudioData data)
     if (_state != State::idle) return;
 
     _size_read_audio = 0;
+    _raw_cue_count = 0;
 
     char audio_path[16]; // /SK/G/1.wav
     sprintf(audio_path, "/%s/%s/%s", data.root_dir, data.tape_dir, data.file_name); // /SK/G/1.WAV
@@ -39,7 +40,7 @@ void Card::init_read_audio(AudioData data)
     }
     
     if (f_read(&_sdfile, _buffer, kChunk, (UINT*)&bytesread) != FR_OK
-    || !wav_header(_buffer, data.cue_points, kChunk, hdr, hdr_size, data.cue_count, data.body_size)) {
+    || !wav_header(_buffer, data.cue_points, kChunk, hdr, hdr_size, &_raw_cue_count, data.body_size)) {
         _state = State::failed;
         _close_file();
         return;
@@ -113,7 +114,7 @@ void Card::read_audio()
     if (_state != State::read_audio) {
         return;
     }
-    
+
     uint8_t* data;
     size_t size;
     bool eof;
@@ -137,16 +138,13 @@ void Card::read_audio()
             find_cue_points(
                 data,
                 _slices,
-                _slice_count,
+                &_raw_cue_count,
                 _size_read_audio,
                 size
             );
         }
-        auto count = *_slice_count;
-        if (count > 0 && count < kMaxSlicePointCount && _slices[count - 1] < _size_read_audio) {
-            _slices[count] = _size_read_audio;
-            *_slice_count += 1;
-        }
+        // The generator reads the count while the file loads, so it only gets the final one.
+        *_slice_count = finalize_cue_points(_slices, _raw_cue_count, _size_read_audio);
         _notify_finish_processing = true;
         _state = State::idle;
         _close_file();
