@@ -160,7 +160,7 @@ void Driver::_divider_reset_counts(const bool force)
         _quarter_tick_count = static_cast<int8_t>(_divider.resolution());
         _make_key();
         _indicate_quarter();
-        _send_tick(true, _clock.tempo(), true);
+        _send_tick(true, true, _clock.tempo());
     }
 }
 
