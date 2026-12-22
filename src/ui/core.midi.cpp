@@ -146,6 +146,8 @@ void CoreMIDI::_process_cc(daisy::ControlChangeEvent& event)
     auto& c = Config::dynamic();
     if (event.channel == c.midi_channel(Deck::A)) ref = Deck::A;
     else if (event.channel == c.midi_channel(Deck::B)) ref = Deck::B;
+    // Only Crossfade has no deck. The other CCs index per-deck arrays with ref.
+    if (ref == Deck::Count && event.control_number != CC::CrossFade) return;
     switch (event.control_number) {
         case CC::RecExt: {
             if (event.value > 0 && _on_record) _on_record(ref, false); 
