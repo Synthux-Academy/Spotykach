@@ -83,8 +83,8 @@ void Flux::_apply_mix()
 
 void Flux::switch_mode()
 {
-    auto mode_count = 3;
-    Mode modes[mode_count] = { Mode::FreeDelay, Mode::ClockedDelay };
+    static constexpr auto mode_count = 2;
+    static constexpr Mode modes[mode_count] = { Mode::FreeDelay, Mode::ClockedDelay };
     for (auto i = 0; i < mode_count; i++) {
         if (_mode == modes[i]) {
             _set_mode(modes[(i + 1) % mode_count]);
