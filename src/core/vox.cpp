@@ -36,7 +36,8 @@ Vox::Vox():
     _is_suspended       { false }
     {};
 
-void Vox::init(Buffer* buffer, const uint8_t vox_idx) {
+void Vox::init(Buffer* buffer, const uint8_t vox_idx, GrainDirection& direction) {
+    _direction = &direction;
     _buffer = buffer;
     _vox_idx = vox_idx;
     _xfade.SetStage(.5f);
@@ -49,6 +50,9 @@ void Vox::set_mode(const Mode mode)
     
     switch (_mode) {
         case Mode::Linear:
+        for (auto& w: _wins) {
+            if (w.is_active()) w.set_reverse(_is_reverse);
+        }
         _max_win_count = 2;
         _window_size = kDefaultWindowSize;
         break;
@@ -292,6 +296,7 @@ void Vox::_activate(Phasor playhead, const bool is_first)
                     p.interp = Window::Interpolation::cubic;
                     p.pos = Window::Position::absolute;
             }
+            p.reverse = _mode == Mode::Spread ? _direction->choose(_is_reverse) : _is_reverse;
             w.activate(p);
             _win_count ++;
             return;
@@ -329,7 +334,9 @@ void Vox::set_reverse(const bool value)
 { 
     if (value != _is_reverse) {
         _is_reverse = value;
-        for (auto& w: _wins) w.set_reverse(_is_reverse);
+        for (auto& w: _wins) {
+            if (w.is_active()) w.flip_direction();
+        }
 
         if (_is_suspended) return;
 

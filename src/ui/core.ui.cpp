@@ -1,5 +1,6 @@
 #include "core.ui.h"
 #include "Utility/dsp.h"
+#include "util/scopedirqblocker.h"
 #include "../core/config.h"
 
 using namespace spotykach;
@@ -286,6 +287,17 @@ void CoreUI::_process_gate_out(const Deck::Ref ref)
 }
 
 // Knobs & Switches ..............................
+PitchTarget CoreUI::_pitch_target(const Deck::Ref ref)
+{
+    auto& deck = _core.deck(ref);
+    auto requested = _touched.test(Spot) && !_touched.test(Alt)
+        && !_touched.test(ref == Deck::A ? FluxA : FluxB)
+        && !_touched.test(ref == Deck::A ? GritA : GritB)
+        && deck.mode() == Mode::Drift;
+    return pitch_target(requested, _storage.of(ref).is_idle(), deck.is_armed(),
+        deck.is_recording(), deck.is_overdubbing());
+}
+
 void CoreUI::_process_ui_queue()
 {
     auto& deck_a = _core.deck(Deck::A); 
@@ -297,6 +309,15 @@ void CoreUI::_process_ui_queue()
 
     int* changing_id_a = &(_changing_value_id[Deck::A]);
     int* changing_id_b = &(_changing_value_id[Deck::B]);
+
+    std::array<PitchTarget, Deck::Count> targets;
+    // Spot can be released without a pot event.
+    for (auto ref: { Deck::A, Deck::B }) {
+        auto pot = ref == Deck::A ? Hardware::CTRL_PITCH_A : Hardware::CTRL_PITCH_B;
+        targets[ref] = _pitch_target(ref);
+        _direction_pickup[ref].update(targets[ref] == PitchTarget::Direction,
+            _pot_monitor.GetCurrentPotValue(pot), _core.deck(ref).voxs().grain_direction().follow());
+    }
 
     while(!_ui_queue.IsQueueEmpty())
     {
@@ -360,19 +381,27 @@ void CoreUI::_process_ui_queue()
                     }
                     break;
 
-                case Hardware::CTRL_PITCH_A: {
-                    if (_storage.of(Deck::A).state() == DeckStorage::State::selecting) {
-                        _storage.of(Deck::A).select_slot_at(std::round(val * (kStorageSlotCount - 1)));
+                case Hardware::CTRL_PITCH_A:
+                case Hardware::CTRL_PITCH_B: {
+                    auto ref = event.asPotMoved.id == Hardware::CTRL_PITCH_A ? Deck::A : Deck::B;
+                    if (_storage.of(ref).is_selecting()) {
+                        _storage.of(ref).select_slot_at(std::round(val * (kStorageSlotCount - 1)));
                         break;
                     }
 
-                    _flux_intens[Deck::A].process(val, _touched.test(FluxA), changing_id_a);
-                    _grit_intens[Deck::A].process(val, _touched.test(GritA), changing_id_a);
+                    int* changing_id = &_changing_value_id[ref];
+                    auto flux_touched = _touched.test(ref == Deck::A ? FluxA : FluxB);
+                    auto grit_touched = _touched.test(ref == Deck::A ? GritA : GritB);
+                    _flux_intens[ref].process(val, flux_touched, changing_id);
+                    _grit_intens[ref].process(val, grit_touched, changing_id);
+                    auto edit_pitch = targets[ref] == PitchTarget::Pitch && !flux_touched && !grit_touched;
                     auto thresh = is_alt_touched ? .1f : MValue::kDefaultTreshold;
-                    _speed[Deck::A].process(val, !fx_a_touched, changing_id_a, thresh);
-                    if (!fx_a_touched) {
-                        _pitch_quantized.set(Deck::A, _touched.test(Alt));
+                    _speed[ref].process(val, edit_pitch, changing_id, thresh);
+                    if (targets[ref] == PitchTarget::Direction) {
+                        auto& direction = _core.deck(ref).voxs().grain_direction();
+                        if (_direction_pickup[ref].move(val, direction.follow())) direction.set_knob(val);
                     }
+                    if (edit_pitch) _pitch_quantized.set(ref, is_alt_touched);
                     break;
                 }
 
@@ -440,23 +469,6 @@ void CoreUI::_process_ui_queue()
                     }
                     break;
                 
-                case Hardware::CTRL_PITCH_B: {                    
-                    if (_storage.of(Deck::B).state() == DeckStorage::State::selecting) {
-                        _storage.of(Deck::B).select_slot_at(std::round(val * (kStorageSlotCount - 1)));
-                        break;
-                    }
-
-                    _flux_intens[Deck::B].process(val, _touched.test(FluxB), changing_id_b);
-                    _grit_intens[Deck::B].process(val, _touched.test(GritB), changing_id_b);
-
-                    auto thresh = is_alt_touched ? .1f : MValue::kDefaultTreshold;
-                    _speed[Deck::B].process(val, !fx_b_touched, changing_id_b, thresh);
-                    if (!fx_b_touched) {
-                        _pitch_quantized.set(Deck::B, _touched.test(Alt));
-                    }
-                    break;
-                }
-
                 case Hardware::CTRL_MODFREQ_B: 
                     _pan_speed.process(val, _tap_hold.passed(), changing_id_b);
                     _mod_speed[Deck::B].process(val, !_tap_hold.passed(), changing_id_b);
@@ -667,10 +679,16 @@ void CoreUI::_toggle_play(const Deck::Ref ref, const bool reverse)
     auto& deck = _core.deck(ref);
     deck.disarm();
     if (deck.is_empty()) _show_empty(ref);
+    // A new grain must not start halfway through reversing the active windows.
+    ScopedIrqBlocker block;
     if (!deck.is_overdubbing() && (!deck.is_playing() || deck.is_reverse() == reverse)) {
         _core.driver().toggle_play(ref);
     }
-    deck.set_reverse(reverse);
+    if (deck.is_reverse() != reverse) {
+        deck.set_reverse(reverse);
+        deck.voxs().grain_direction().take_opposite();
+        _opposite_lit.reset(ref);
+    }
 }
 void CoreUI::_toggle_record(const Deck::Ref ref, const Deck::Source src)
 {   

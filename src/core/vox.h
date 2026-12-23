@@ -5,6 +5,7 @@
 #include <random>
 
 #include "window.h"
+#include "grain.direction.h"
 #include "buffer.h"  
 #include "adenv.h"
 #include "xfade.h"
@@ -33,7 +34,7 @@ public:
 
   uint8_t idx() { return _vox_idx; }
 
-  void init(Buffer* buffer, const uint8_t vox_idx);
+  void init(Buffer* buffer, const uint8_t vox_idx, GrainDirection& direction);
 
   void set_mode(const Mode mode);
 
@@ -120,6 +121,7 @@ private:
 
     ADEnvelope _env;
     XFade _xfade;
+    GrainDirection* _direction = nullptr;
     Buffer* _buffer;
     std::array<Window, kSpreadMaxWindows> _wins;
 
