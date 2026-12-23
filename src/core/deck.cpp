@@ -249,6 +249,7 @@ void Deck::_stop_recording()
 void Deck::set_tempo(const float value) 
 {
     _tempo = value;
+    _fx.flux().set_tempo_bpm(value);
     if (_generator.is_speed_mode(SpeedMode::Digital) && _record_tempo > 0) {
         _generator.set_speed(value / _record_tempo);
     }

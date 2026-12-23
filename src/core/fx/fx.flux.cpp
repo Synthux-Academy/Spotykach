@@ -52,6 +52,10 @@ void Flux::_apply_time(const bool hard)
             auto idx = std::round(_time_norm * (clocked_dly_kof.size() - 1));
             auto kof = clocked_dly_kof[idx];
             time_s = kof * (60.f / _tempo_bpm);
+            // The buffer holds kDelayMaxSeconds and DeLine wraps a longer delay
+            // round. Halving keeps the echoes on the beat. The clock keeps the
+            // tempo at 10 BPM or above, so this ends.
+            while (time_s >= kDelayMaxSeconds) time_s *= .5f;
             break;
         }
     }
@@ -79,8 +83,8 @@ void Flux::_apply_mix()
 
 void Flux::switch_mode()
 {
-    auto mode_count = 3;
-    Mode modes[mode_count] = { Mode::FreeDelay, Mode::ClockedDelay };
+    static constexpr auto mode_count = 2;
+    static constexpr Mode modes[mode_count] = { Mode::FreeDelay, Mode::ClockedDelay };
     for (auto i = 0; i < mode_count; i++) {
         if (_mode == modes[i]) {
             _set_mode(modes[(i + 1) % mode_count]);
