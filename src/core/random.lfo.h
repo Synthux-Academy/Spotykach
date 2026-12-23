@@ -15,7 +15,9 @@ public:
 
     void set_amp(const float amp) { _noise.SetAmp(amp); }
 
-    void reset() { _phase = 0; _flip = false; }
+    // Keeps _flip: in sync the reset lands right around the phase wrap, and
+    // clearing it there would take a second value for the same step.
+    void reset() { _phase = 0; }
 
     float process();
 
