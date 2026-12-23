@@ -20,6 +20,8 @@ static constexpr uint32_t kDriveColor   = 0xFFD524;
 static constexpr uint32_t kReduceColor  = 0xFF9A24;
 static constexpr uint32_t kFilterLPColor  = 0x7F1EA6;
 static constexpr uint32_t kFilterHPColor  = 0x29C745;
+// Cycle A while chance is set. The Cycle LED's other colours are white, the clock source and mode colours.
+static constexpr uint32_t kChanceColor   = 0xffDE21;
 static constexpr std::array<uint32_t, kStorageTapeCount> kTapeColor = {
     // Lexicographically ordered colors, 
     // so the folders on the card going 
@@ -93,9 +95,14 @@ void CoreUI::_draw_leds()
     _hw.leds.Set(Hardware::LED_FADER_A, kWhite, 1.f - _core.mix());
 
     auto cycle_a_color = kWhite;
+    auto cycle_a_bright = _lfo_a;
     if (_core.mod(Deck::A).type() == Modulator::Type::Follow) cycle_a_color = mode_color_a;
     else if (_core.mod(Deck::A).is_synced()) cycle_a_color = _clock_src_color;
-    _hw.leds.Set(Hardware::LED_CYCLE_A, cycle_a_color, _lfo_a);
+    if (_is_changing(_mod_chance)) {
+        cycle_a_color = kChanceColor;
+        cycle_a_bright = std::max(_lfo_a, .2f); // the colour stays visible while the output is low
+    }
+    _hw.leds.Set(Hardware::LED_CYCLE_A, cycle_a_color, cycle_a_bright);
 
     auto mode_color_b = mode_color(deck_b.mode());
     _led[Hardware::LED_GRIT_B].set(_hw);
@@ -435,6 +442,7 @@ void CoreUI::_draw_ring(const Deck::Ref ref)
     switch (ref) {
         case Deck::A: {
             _show_value(_mod_amp[Deck::A], ring);
+            _show_value(_mod_chance, ring);
             _show_value(_mod_speed[Deck::A], ring);
             _show_value(_click_mix, ring);
             _show_value(_tempo, ring);

@@ -207,6 +207,7 @@ private:
     std::array<MValue, Deck::Count> _size_quarters;
     std::array<MValue, Deck::Count> _mod_speed;
     std::array<MValue, Deck::Count> _mod_amp;
+    MValue _mod_chance; // Deck A, square and random
 
     MValue _click_mix;
     MValue _tempo;

@@ -100,6 +100,7 @@ void CoreUI::_init_values()
     _pan_range.set(.6f);
     _pan_speed.set(1.f);
 
+    _mod_chance.set(1.f);
     _click_mix.set(0.f);
     _key_interval.set(.0588f); //Corresponds to 1/4th
     _tempo.set(Tempo::abs_to_norm(120.f));
@@ -182,6 +183,7 @@ void CoreUI::process()
         _draw_alt(ref);    
         _draw_play(ref, blink);
     }
+    if (_mod_chance.apply()) _core.mod(Deck::A).set_chance_norm(_mod_chance.value());
     if (_tempo.apply()) _core.driver().set_tempo_norm(_tempo.value());
     if (_pan_speed.apply()) _core.panner().set_speed(_pan_speed.value());
     if (_pan_range.apply()) _core.panner().set_range(_pan_range.value());
@@ -381,10 +383,13 @@ void CoreUI::_process_ui_queue()
                     _mod_speed[Deck::A].process(val, !_tap_hold.passed(), changing_id_a);
                     break;
 
-                case Hardware::CTRL_MOD_AMT_A: 
+                case Hardware::CTRL_MOD_AMT_A: {
+                    auto is_chance = is_alt_touched && _core.mod(Deck::A).type() == Modulator::Type::LFO;
                     _click_mix.process(val, _tap_hold.passed(), changing_id_a);
-                    _mod_amp[Deck::A].process(val, !_tap_hold.passed(), changing_id_a);
+                    _mod_chance.process(val, !_tap_hold.passed() && is_chance, changing_id_a);
+                    _mod_amp[Deck::A].process(val, !_tap_hold.passed() && !is_chance, changing_id_a);
                     break;
+                }
 
                 // DECK B //////////////////////////////////////
                 case Hardware::CTRL_SOS_B: {
