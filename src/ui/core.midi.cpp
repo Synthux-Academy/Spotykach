@@ -97,12 +97,11 @@ bool CoreMIDI::_process_event(daisy::MidiEvent& event, const bool is_usb)
 
 void CoreMIDI::_process_note_on(daisy::NoteOnEvent& note_on)
 {
-    auto ref = Deck::Count;
+    if (!_on_note_on) return;
+    // Both decks can share a channel: each one that matches gets the note.
     auto& c = Config::dynamic();
-    if (note_on.channel == c.midi_channel(Deck::A)) ref = Deck::A;
-    else if (note_on.channel == c.midi_channel(Deck::B)) ref = Deck::B;
-    if (ref != Deck::Count && _on_note_on) {
-        _on_note_on(ref, note_on.note);
+    for (auto ref: { Deck::A, Deck::B }) {
+        if (note_on.channel == c.midi_channel(ref)) _on_note_on(ref, note_on.note);
     }
 }
 
@@ -142,10 +141,22 @@ bool CoreMIDI::_process_realtime(daisy::MidiEvent& event)
 
 void CoreMIDI::_process_cc(daisy::ControlChangeEvent& event)
 {
-    auto ref = Deck::Count;
+    // Crossfade has no deck: it works from any channel and is applied once.
+    if (event.control_number == CC::CrossFade) {
+        if (_on_cc) _on_cc(Deck::Count, CC::CrossFade, std::clamp(event.value / 127.f, 0.f, 1.f));
+        return;
+    }
+    // Both decks can share a channel: each one that matches gets the CC.
+    // A channel neither deck uses is ignored, as the handlers index
+    // per-deck arrays with the deck.
     auto& c = Config::dynamic();
-    if (event.channel == c.midi_channel(Deck::A)) ref = Deck::A;
-    else if (event.channel == c.midi_channel(Deck::B)) ref = Deck::B;
+    for (auto ref: { Deck::A, Deck::B }) {
+        if (event.channel == c.midi_channel(ref)) _process_deck_cc(ref, event);
+    }
+}
+
+void CoreMIDI::_process_deck_cc(const Deck::Ref ref, const daisy::ControlChangeEvent& event)
+{
     switch (event.control_number) {
         case CC::RecExt: {
             if (event.value > 0 && _on_record) _on_record(ref, false); 
