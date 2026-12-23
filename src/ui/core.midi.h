@@ -55,6 +55,7 @@ private:
     bool _process_realtime(daisy::MidiEvent&);
     void _process_note_on(daisy::NoteOnEvent&);
     void _process_cc(daisy::ControlChangeEvent&);
+    void _process_deck_cc(const Deck::Ref, const daisy::ControlChangeEvent&);
     void _handle_play(const Deck::Ref, const bool reverse);
     void _handle_record(const Deck::Ref, const bool internal);
 
