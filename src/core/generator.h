@@ -57,6 +57,7 @@ public:
   void set_env_size(const float);
 
   void set_shape(const float);
+  GrainDirection& grain_direction() { return _grain_direction; }
   void set_win_size(const float);
 
   void set_pitch(const float);
@@ -117,6 +118,7 @@ private:
   NOCOPY(Generator)
 
   Buffer* _buffer;
+  GrainDirection _grain_direction;
   std::array<Vox, kVoxCount> _voxs;
 
   std::function<void(const uint8_t)> _on_vox_stop;

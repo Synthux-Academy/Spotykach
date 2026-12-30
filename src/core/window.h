@@ -48,12 +48,14 @@ public:
       float loop_length;
       float increment;
       float pan;
+      bool reverse;
       Interpolation interp;
       Position pos;
     };
 
     void activate(const Params p) 
     {
+        _is_reverse = p.reverse;
         _size = p.size;
         _end = _size;
         _slope_out_start = _end - kWindowSlope;
@@ -86,6 +88,8 @@ public:
       _is_active = false;
       _iterator = 0;
     }
+
+    void flip_direction() { set_reverse(!_is_reverse); }
 
     void set_reverse(const bool reverse)
     {
