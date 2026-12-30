@@ -6,7 +6,7 @@
 
 [Roey Tsemah](https://github.com/roeytsemah) - concept, visual and hardware design.
 
-[Bill Smith](https://github.com/Naenyn) - fixes in read/write head skipping.
+[Bill Smith](https://github.com/Naenyn) - Drift grain direction probability, overdub playback fixes (with OpenAI Codex)
 
 [Vlad Lytvynenko](https://github.com/bleeptools) - concept, firmware design.
 

@@ -211,7 +211,8 @@ private:
       SkipRequest r;
       r.ph = &_playhead;
       r.rh = &_readhead;
-      r.ws = &_size;
+      // Shorten the window without moving the reverse base.
+      r.ws = &_end;
       r.ls = _loop_start.integral();
       r.ll = _loop_length.integral();
       r.rb = rev_base;
@@ -221,9 +222,7 @@ private:
       r.is_rev = _is_reverse;
 
       skip_write_head(r);
-      _end = _size;
       _slope_out_start = _end - kWindowSlope;
-      _update_rev_base();
     }
 
     static constexpr auto kSlopeKof = 1.f / kWindowSlope;
