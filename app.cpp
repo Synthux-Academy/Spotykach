@@ -49,12 +49,20 @@ class AppImpl {
   private:
     NOCOPY(AppImpl)
 
+    static constexpr uint32_t kBootMuteSamples = 2304; // 48 ms @ 48 kHz (masks codec startup/HPF settling & initial dry-path step)
+    static constexpr uint32_t kBootFadeSamples = 1152; // 24 ms smoothstep fade-in
+    static constexpr uint32_t kBootFadeEnd     = kBootMuteSamples + kBootFadeSamples;
+
+    __attribute__((noinline))
+    void _apply_boot_fade(AudioHandle::OutputBuffer out, size_t size);
+
     #if DEBUG
     StopwatchTimer _log_timer;
     void logDebugInfo();
     #endif
     bool _log_enabled;
     uint32_t _block_cycles_budget;
+    uint32_t _boot_samples { 0 };
 
     Core        _core;
     CoreUI      _ui;
@@ -153,15 +161,14 @@ void AppImpl::Init()
     
     _hw.StartDAC(DACCallback);
 
+    _settings.init(_hw);
+    _settings.read();
+    _ui.calibrate(false);
+
     auto& audio = _hw.seed.audio_handle;
     audio.SetSampleRate(SaiHandle::Config::SampleRate::SAI_48KHZ);
     audio.SetBlockSize(block_size);
     audio.Start(AudioCallback);
-
-    _settings.init(_hw);
-    _settings.read();
-
-    _ui.calibrate(false);
 
     #ifdef METER
     Meter::cpu().load.Init(sample_rate, block_size);
@@ -231,12 +238,35 @@ void AppImpl::ProcessAudio(AudioHandle::InputBuffer  in,
     _ui.read_cv();
     _core.process(in, out, size);
 
+    if (_boot_samples < kBootFadeEnd) {
+        _apply_boot_fade(out, size);
+    }
+
     const uint32_t block_cycles = DWT->CYCCNT - block_start;
     governor.report(static_cast<float>(block_cycles) / _block_cycles_budget, static_cast<int32_t>(size));
 
     #ifdef METER
     Meter::cpu().load.OnBlockEnd();
     #endif
+}
+
+void AppImpl::_apply_boot_fade(AudioHandle::OutputBuffer out, size_t size)
+{
+    static constexpr float kInvBootFade = 1.0f / static_cast<float>(kBootFadeSamples);
+    #pragma GCC unroll 1
+    for (size_t i = 0; i < size; ++i) {
+        if (_boot_samples < kBootMuteSamples) {
+            out[0][i] = 0.0f;
+            out[1][i] = 0.0f;
+        }
+        else {
+            const float t = static_cast<float>(_boot_samples - kBootMuteSamples) * kInvBootFade;
+            const float g = t * t * (3.0f - 2.0f * t);
+            out[0][i] *= g;
+            out[1][i] *= g;
+        }
+        if (++_boot_samples >= kBootFadeEnd) break;
+    }
 }
 
 #if DEBUG

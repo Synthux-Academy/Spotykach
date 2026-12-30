@@ -1,7 +1,16 @@
 #include "hardware.h"
+#include <cstdint>
+#include <cstring>
 
 using namespace spotykach;
 using namespace daisy;
+
+#ifdef __ARM_ARCH
+extern "C" {
+    extern uint8_t _ssram1_bss[];
+    extern uint8_t _esram1_bss[];
+}
+#endif
 
 namespace spotykach
 {
@@ -46,6 +55,20 @@ void Hardware::Init(float sr, size_t blocksize)
     const float kProcessRate = sr / blocksize;
 
     seed.Init(true);
+
+#ifdef __ARM_ARCH
+    // Zero non-cacheable RAM_D2 DMA buffers (.sram1_bss: dsy_audio_tx/rx_buffer,
+    // adc1_mux_cache, dac_buf, pwm_out_buf, etc.) strictly after seed.Init() has
+    // configured the MPU for 0x30000000 and before any DMA peripheral starts.
+    // alt_sram.lds marks .sram1_bss NOLOAD so startup does not clear it, leaving
+    // cold-boot SRAM garbage in the first audio TX DMA half-blocks (~4 ms).
+    const uintptr_t s1_start = reinterpret_cast<uintptr_t>(_ssram1_bss);
+    const uintptr_t s1_end   = reinterpret_cast<uintptr_t>(_esram1_bss);
+    if (s1_end > s1_start) {
+        std::memset(_ssram1_bss, 0, static_cast<size_t>(s1_end - s1_start));
+        __DSB();
+    }
+#endif
 
     boot_btn_.Init(seed::D2, 0, Switch::TYPE_MOMENTARY, Switch::POLARITY_INVERTED, GPIO::Pull::NOPULL);
 
